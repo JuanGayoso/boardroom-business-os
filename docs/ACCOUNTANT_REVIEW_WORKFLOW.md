@@ -25,9 +25,17 @@ Do not send Clave SOL, passwords, bank credentials or personal information in th
 
 ## Re-import behavior
 
-The intended importer validates package ID, schema version, unique IDs, decisions, dates, sources and corrections. It retains the original proposal and stores feedback separately. It produces a diff of original value, decision, corrected value/condition, comment/source and next state.
+The importer is implemented as `POST /tax-review/import`. It validates the package structure, unique parameter IDs, reviewer identity text, ISO review dates, decisions and correction fields. It stores the original package and each reviewed item separately. The resulting import can be inspected through `GET /tax-review/imports` and `GET /tax-review/imports/{import_id}`.
 
-**Reimporting does not activate a rule.** A separate authorized administrator must verify accountant feedback and approve the effective-dated rule after reviewing the diff. The current prototype does not yet implement this import endpoint; until Sprint 5 is complete, return the reviewed JSON for controlled import.
+After the JSON has been returned, start BBOS and run:
+
+```bash
+bbos import-accountant-review ./peru-tax-baseline-2026-reviewed.json --imported-by "Juan Gayoso"
+```
+
+The CLI submits the package to the local API and prints an import ID plus counts/status. Alternatively, POST JSON to `/tax-review/import` with `{"imported_by":"Nombre del responsable","package":{...contenido completo del archivo...}}`.
+
+**Reimporting does not activate a rule.** The import is an immutable accountant-feedback record. A separate authorized system-administrator approval and effective-dated activation workflow is still required before rules can affect calculations. The current API has no authentication, so keep it bound to localhost; reviewer names are metadata, not verified signatures.
 
 ## Company-specific questions
 
