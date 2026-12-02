@@ -65,7 +65,7 @@ The present branch includes an early FastAPI + SQLite data service with:
 
 ## Not implemented yet
 
-The live multi-agent runtime, LLM provider integration, agent tool permissions, workflow scheduler, shared memory/decision/action UI, graphical cockpit, authentication, PDF extraction, full tax calculations, accounting ledger, bank reconciliation, FX source integration, JSON import and Odoo connectors remain on the roadmap. Do not treat the early API as a production ERP.
+The first executive orchestration slice is now implemented: agent registry, configurable OpenAI-compatible provider, weekly review workflow, parallel executive analysis followed by CEO synthesis, persisted run/task records, approved company memory, decision register, action register and accountant feedback importer. It is still an API prototype: there is no graphical cockpit, authentication/secure approvals, autonomous action execution, specialist workflow runtime, full agent evaluation suite or production-ready ERP.
 
 ## Quick start
 
@@ -101,6 +101,8 @@ bbos serve
 
 Open http://127.0.0.1:8000/docs. Run tests using `pytest -q`. The API is local-only by default.
 
+To run executive reviews, set `BBOS_LLM_API_KEY` (or `OPENAI_API_KEY`) and `BBOS_LLM_MODEL` in your terminal before `bbos serve`. The model ID must be enabled for your provider account. `BBOS_LLM_BASE_URL` is optional for another compatible endpoint. See [Installation](docs/INSTALLATION.md).
+
 ## Key documents
 
 - [Product scope](docs/PRODUCT_SCOPE.md)
@@ -112,6 +114,8 @@ Open http://127.0.0.1:8000/docs. Run tests using `pytest -q`. The API is local-o
 - [Sprint plan and audits](docs/SPRINT_PLAN_AND_AUDITS.md)
 - [Peru tax baseline for accountant review](config/peru-tax-baseline-2026-review.json)
 - [Accountant review workflow](docs/ACCOUNTANT_REVIEW_WORKFLOW.md)
+- [Agent operating playbooks](docs/AGENT_WORKFLOWS.md)
+- [API reference](docs/API.md)
 
 ## License
 
