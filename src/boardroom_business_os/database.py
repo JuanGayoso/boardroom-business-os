@@ -320,6 +320,39 @@ CREATE TABLE IF NOT EXISTS action_items (
 );
 CREATE INDEX IF NOT EXISTS idx_action_items_status_due ON action_items(status, due_date);
 
+
+CREATE TABLE IF NOT EXISTS tax_review_imports (
+    id TEXT PRIMARY KEY,
+    package_id TEXT NOT NULL,
+    schema_version TEXT NOT NULL,
+    tax_year INTEGER NOT NULL,
+    imported_by TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('partial_review', 'requires_attention', 'accountant_review_recorded')),
+    package_json TEXT NOT NULL,
+    reviewed_items INTEGER NOT NULL DEFAULT 0,
+    pending_items INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_tax_review_import_package ON tax_review_imports(package_id, created_at);
+
+CREATE TABLE IF NOT EXISTS tax_review_import_items (
+    id TEXT PRIMARY KEY,
+    import_id TEXT NOT NULL REFERENCES tax_review_imports(id),
+    parameter_id TEXT NOT NULL,
+    decision TEXT NOT NULL CHECK (decision IN ('approved', 'approved_with_changes', 'rejected', 'needs_more_information')),
+    proposed_value_json TEXT NOT NULL,
+    corrected_value_json TEXT,
+    corrected_applicability TEXT,
+    comments TEXT,
+    reviewer TEXT NOT NULL,
+    review_date TEXT NOT NULL,
+    replacement_source_url TEXT,
+    item_json TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    UNIQUE(import_id, parameter_id)
+);
+CREATE INDEX IF NOT EXISTS idx_tax_review_items_decision ON tax_review_import_items(import_id, decision);
+
 """
 
 
