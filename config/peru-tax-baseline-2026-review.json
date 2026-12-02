@@ -130,7 +130,7 @@
       "description": "Contratos de construcción comprendidos en la definición del inciso d) del artículo 3 de la Ley del IGV: 4%.",
       "proposed_value": 0.04,
       "value_unit": "fraction_of_operation_amount",
-      "effective_from": "2010-10-01",
+      "effective_from": "2013-11-01",
       "effective_to": null,
       "operation_amount_threshold": 700,
       "threshold_currency": "PEN",
@@ -139,10 +139,11 @@
       "source": {
         "publisher": "SUNAT",
         "title": "Apéndices del Sistema de Detracciones, Anexo III, numeral 9",
-        "url": "https://orientacion.sunat.gob.pe/apendices-del-sistema-de-detracciones",
-        "legal_reference": "R.S. 183-2004/SUNAT, Anexo III, numeral 9; R.S. 293-2010/SUNAT.",
+        "url": "https://www.sunat.gob.pe/legislacion/oficios/2014/informe-oficios/i029-2014.pdf",
+        "legal_reference": "R.S. 183-2004/SUNAT, Anexo III, numeral 9; incorporación por R.S. 293-2010/SUNAT desde 01-12-2010; tasa 4% fijada por R.S. 265-2013/SUNAT desde 01-11-2013.",
         "checked_on": "2026-12-02",
-        "evidence_note": "SUNAT define contratos de construcción bajo actividades del inciso d) art. 3 de la Ley del IGV y publica el porcentaje 4%."
+        "evidence_note": "La categoría fue incorporada al SPOT desde 01-12-2010 con tasa inicial 5%; SUNAT confirma que la tasa 4% rige desde 01-11-2013 por R.S. 265-2013/SUNAT. No aplicar a diseño/consultoría salvo que el objeto real sea un contrato de construcción bajo la definición legal.",
+        "supplementary_url": "https://orientacion.sunat.gob.pe/apendices-del-sistema-de-detracciones"
       },
       "status": "proposed_for_accountant_review",
       "accountant_review": {
@@ -434,6 +435,75 @@
         "corrected_value": null,
         "corrected_applicability": "",
         "comments": "",
+        "reviewer": "",
+        "review_date": "",
+        "replacement_source_url": ""
+      }
+    },
+    {
+      "parameter_id": "PE-RMT-MONTHLY-ADVANCE-2026",
+      "category": "Third-category income tax",
+      "rule_type": "rmt_monthly_advance",
+      "description": "Pago a cuenta mensual del Régimen MYPE Tributario: 1% de los ingresos netos del mes cuando los ingresos netos anuales del ejercicio no superan 300 UIT; desde el mes en que se supera 300 UIT, se aplica el artículo 85 de la Ley del Impuesto a la Renta (coeficiente o 1.5%, según corresponda).",
+      "proposed_value": {
+        "up_to_300_uit_rate": 0.01,
+        "above_300_uit_method": "income_tax_law_article_85_coefficient_or_1.5_percent"
+      },
+      "value_unit": "monthly_advance_rule",
+      "effective_from": "2026-01-01",
+      "effective_to": "2026-12-31",
+      "threshold_value": 1650000,
+      "threshold_currency": "PEN",
+      "threshold_basis": "300 UIT × S/ 5,500 for 2026",
+      "applicability": "Solo si Icónica está válidamente acogida al RMT. Si se superan 300 UIT de ingresos netos anuales en cualquier mes, desde ese mes se sigue el sistema del art. 85 LIR. Verificar elegibilidad y situación acumulada.",
+      "source": {
+        "publisher": "SUNAT",
+        "title": "Impuestos a pagar — Régimen MYPE Tributario",
+        "url": "https://orientacion.sunat.gob.pe/6829-05-impuestos-a-pagar",
+        "supplementary_url": "https://www.sunat.gob.pe/legislacion/mypeIR/dl1269.pdf",
+        "legal_reference": "D.Leg. 1269, arts. 5 y 6; D.S. 403-2016-EF y normas modificatorias; UIT 2026 D.S. 301-2025-EF.",
+        "checked_on": "2026-12-02",
+        "evidence_note": "El D.Leg. 1269 establece cuota 1% hasta 300 UIT de ingresos netos anuales; superado el límite aplica art. 85 LIR."
+      },
+      "status": "proposed_for_accountant_review",
+      "accountant_review": {
+        "decision": "pending",
+        "corrected_value": null,
+        "corrected_applicability": "",
+        "comments": "Confirmar régimen RMT, la evolución de ingresos netos acumulados y el mes en que pudiera excederse 300 UIT.",
+        "reviewer": "",
+        "review_date": "",
+        "replacement_source_url": ""
+      }
+    },
+    {
+      "parameter_id": "PE-GENERAL-REGIME-MONTHLY-ADVANCE-2026",
+      "category": "Third-category income tax",
+      "rule_type": "general_regime_monthly_advance",
+      "description": "Pago a cuenta mensual del Régimen General: ingresos netos del mes × coeficiente calculado conforme al art. 85 LIR, comparado con ingresos netos × 1.5%; se aplica el mayor, salvo supuestos de suspensión/modificación autorizados.",
+      "proposed_value": {
+        "comparison_method": "greater_of_coefficient_or_1.5_percent",
+        "default_if_no_tax_coefficient": 0.015
+      },
+      "value_unit": "monthly_advance_rule",
+      "effective_from": "2026-01-01",
+      "effective_to": "2026-12-31",
+      "applicability": "Solo si Icónica tributa en Régimen General. El coeficiente depende del impuesto calculado e ingresos netos del ejercicio precedente (enero/febrero usan reglas del precedente al anterior). Verificar suspensión o modificación permitida.",
+      "source": {
+        "publisher": "SUNAT",
+        "title": "Pagos a cuenta — Empresas",
+        "url": "https://emprender.sunat.gob.pe/principales-impuestos/renta/pagos-cuenta-empresas",
+        "supplementary_url": "https://orientacion.sunat.gob.pe/01-determinacion-de-pagos-cuenta",
+        "legal_reference": "Ley del Impuesto a la Renta, art. 85 y normas modificatorias.",
+        "checked_on": "2026-12-02",
+        "evidence_note": "SUNAT indica la comparación entre coeficiente y 1.5%, aplicando el mayor; si no existe impuesto calculado en ejercicios de referencia, corresponde 1.5%."
+      },
+      "status": "proposed_for_accountant_review",
+      "accountant_review": {
+        "decision": "pending",
+        "corrected_value": null,
+        "corrected_applicability": "",
+        "comments": "Confirmar el régimen, coeficiente aplicable al período 2026 y eventuales suspensiones/modificaciones autorizadas.",
         "reviewer": "",
         "review_date": "",
         "replacement_source_url": ""

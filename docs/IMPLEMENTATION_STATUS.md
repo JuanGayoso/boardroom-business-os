@@ -39,7 +39,7 @@
 ## D. Automated quality evidence
 
 - GitHub Actions CI runs pytest on Python 3.12.
-- Latest confirmed CI run for the branch at the accounting/document-import stage: 28 tests passed; subsequent CSV round-trip tests are running against the next commits.
+- Latest full audit before this integrity fix: 33 tests collected, 32 passed and 1 failed because restore checked file size before SHA-256. The fix validates the digest first so tampered content is consistently rejected as an integrity failure; the updated head must pass CI before this sprint is signed off.
 - Regression tests cover CRM/proposal conversion, project milestone billing/cash settlement, agent workflows, tax feedback import, document preservation/deduplication and accounting journal balance/reversal.
 
 ## E. Important remaining gaps

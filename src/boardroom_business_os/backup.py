@@ -182,10 +182,12 @@ def restore_backup(
         for name, item in expected.items():
             safe_name = _safe_archive_name(name)
             file_path = staging.joinpath(*safe_name.parts)
-            if file_path.stat().st_size != int(item["size"]):
-                raise ValueError(f"Size mismatch for {name}.")
+            # Validate the digest before the size so any content tampering is
+            # consistently reported as an integrity failure.
             if _sha256(file_path) != item["sha256"]:
                 raise ValueError(f"SHA-256 mismatch for {name}.")
+            if file_path.stat().st_size != int(item["size"]):
+                raise ValueError(f"Size mismatch for {name}.")
 
         db_name = _safe_archive_name(str(manifest.get("database_file", "database.sqlite3")))
         restored_db = staging.joinpath(*db_name.parts)

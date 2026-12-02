@@ -58,6 +58,14 @@ Deliverables: executive cockpit, recurring management review, KPI dictionary, pr
 
 Deliverables: authentication, permissioned multi-user access, secure approval, backup/restore, migrations, Odoo/M365/email/calendar connectors, packaging, monitoring and incident management.
 
+## Sprint 8 — regression audit and legal-baseline correction (in progress)
+
+**Audit baseline:** commit 9122d8e. The newest CI run collected 33 tests; 32 passed and one backup-integrity test failed. Failure cause: the restore routine checked file size before content hash, while the test contract expects all altered content to be identified first as a SHA-256 mismatch. The correction verifies digest before size. The failure did not demonstrate acceptance of a corrupted backup: restoration rejected the changed file before installation.
+
+**Tax audit correction:** the construction-contract SPOT rate of 4% had an incorrect effective date of 2010-10-01 in the proposed accountant package. SUNAT confirms 4% applies from 2013-11-01; the previous rate was 5%. The package is corrected to 2013-11-01 and now cites SUNAT's legal opinion confirming R.S. 265-2013/SUNAT. Two monthly income-tax advance rules were added: RMT 1% up to 300 UIT followed by the article 85 method, and General Regime coefficient vs 1.5% method. All remain proposed for accountant review, not active.
+
+**Acceptance gates:** green CI on updated head; JSON and CSV contain the same stable parameter IDs; accountant re-import preserves original proposed values separately from feedback; importing feedback never activates a tax rule.
+
 ## Audit cadence
 
 1. Record sprint scope and baseline commit.
