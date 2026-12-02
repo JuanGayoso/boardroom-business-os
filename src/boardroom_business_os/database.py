@@ -502,6 +502,31 @@ CREATE TABLE IF NOT EXISTS journal_lines (
 );
 CREATE INDEX IF NOT EXISTS idx_journal_lines_account ON journal_lines(account_id, journal_entry_id);
 
+
+CREATE TABLE IF NOT EXISTS document_imports (
+    id TEXT PRIMARY KEY,
+    original_filename TEXT NOT NULL,
+    extension TEXT NOT NULL CHECK (extension IN ('.xml', '.pdf')),
+    mime_type TEXT NOT NULL,
+    file_size INTEGER NOT NULL CHECK (file_size > 0),
+    sha256 TEXT NOT NULL UNIQUE,
+    storage_filename TEXT NOT NULL UNIQUE,
+    source_kind TEXT NOT NULL CHECK (source_kind IN ('sunat_xml', 'pdf')),
+    import_state TEXT NOT NULL DEFAULT 'received'
+        CHECK (import_state IN ('received', 'parsed', 'needs_review', 'approved', 'rejected', 'duplicate', 'failed')),
+    parser_name TEXT,
+    parser_version TEXT,
+    extracted_json TEXT,
+    error_message TEXT,
+    linked_document_id TEXT REFERENCES documents(id),
+    created_by TEXT NOT NULL,
+    reviewed_by TEXT,
+    reviewed_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_document_imports_state ON document_imports(import_state, created_at);
+CREATE INDEX IF NOT EXISTS idx_document_imports_sha ON document_imports(sha256);
+
 """
 
 
