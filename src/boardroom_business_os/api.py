@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import os
 import sqlite3
@@ -11,8 +13,10 @@ from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
+from pypdf import PdfReader
+from starlette.responses import FileResponse
 
 from .database import connection_dependency, database_path, initialize
 from .xml_import import parse_ubl_document
@@ -91,6 +95,11 @@ class ManualDocumentCreate(BaseModel):
     igv_amount: str | None = None
     total_amount: str
     project_id: str | None = None
+
+
+class DocumentImportApproval(BaseModel):
+    reviewer: str = Field(min_length=2, max_length=120)
+    document: ManualDocumentCreate
 
 
 class DocumentReview(BaseModel):
@@ -407,6 +416,9 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
     )
     app.state.model_provider = None
     app.state.agent_registry = load_agent_registry()
+    vault_setting = os.getenv("BBOS_DOCUMENT_VAULT")
+    app.state.document_vault = Path(vault_setting).expanduser() if vault_setting else resolved_path.parent / "document-vault"
+    app.state.document_vault.mkdir(parents=True, exist_ok=True)
 
     def db_dependency():
         yield from connection_dependency(resolved_path)
@@ -2337,6 +2349,215 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
             "closing_net_debit_pen": str(max(balance, Decimal("0"))),
             "closing_net_credit_pen": str(max(-balance, Decimal("0"))),
         }
+
+
+
+    @app.post("/document-imports", status_code=201)
+    async def upload_document_import(file: UploadFile = File(...),
+                                     created_by: str = Query(default="local-user", min_length=2, max_length=120),
+                                     connection: sqlite3.Connection = DB):
+        max_bytes = 15 * 1024 * 1024
+        raw = await file.read(max_bytes + 1)
+        if not raw:
+            raise HTTPException(status_code=422, detail="El archivo está vacío.")
+        if len(raw) > max_bytes:
+            raise HTTPException(status_code=413, detail="El archivo supera el límite de 15 MB.")
+        client_filename = (file.filename or "document").replace("\\", "/").split("/")[-1][:180]
+        suffix = Path(client_filename).suffix.lower()
+        mime = (file.content_type or "application/octet-stream").lower()
+        if raw.startswith(b"%PDF-"):
+            extension, source_kind = ".pdf", "pdf"
+            if suffix and suffix != ".pdf":
+                raise HTTPException(status_code=415, detail="La extensión no coincide con el contenido PDF.")
+        elif raw.lstrip().startswith(b"<") and (suffix == ".xml" or "xml" in mime or mime == "application/octet-stream"):
+            extension, source_kind = ".xml", "sunat_xml"
+            if suffix and suffix != ".xml":
+                raise HTTPException(status_code=415, detail="La extensión no coincide con el contenido XML.")
+        else:
+            raise HTTPException(status_code=415, detail="Solo se admiten archivos XML UBL y PDF.")
+        sha256 = hashlib.sha256(raw).hexdigest()
+        duplicate = connection.execute(
+            "SELECT id, import_state FROM document_imports WHERE sha256 = ?", (sha256,)
+        ).fetchone()
+        if duplicate:
+            raise HTTPException(status_code=409, detail={
+                "message": "El mismo archivo ya fue importado.",
+                "existing_import_id": duplicate["id"],
+                "existing_state": duplicate["import_state"],
+            })
+        import_id = _id()
+        storage_filename = f"{import_id}{extension}"
+        storage_path = app.state.document_vault / storage_filename
+        try:
+            storage_path.write_bytes(raw)
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail="No se pudo guardar el archivo en la bóveda local.") from exc
+
+        extracted: dict[str, Any] = {}
+        parser_name = None
+        parser_version = None
+        import_state = "needs_review"
+        error_message = None
+        if source_kind == "sunat_xml":
+            parser_name, parser_version = "bbos-ubl-basic", "0.1.0"
+            try:
+                xml_text = raw.decode("utf-8-sig")
+                extracted = parse_ubl_document(xml_text)
+            except Exception as exc:
+                import_state = "failed"
+                error_message = f"{type(exc).__name__}: {exc}"
+                extracted = {"requires_human_review": True, "parse_error": error_message}
+        else:
+            parser_name, parser_version = "pypdf-text", "0.1.0"
+            try:
+                reader = PdfReader(io.BytesIO(raw), strict=False)
+                page_count = len(reader.pages)
+                if page_count > 100:
+                    raise ValueError("PDF supera el límite de 100 páginas.")
+                text_parts = []
+                for page in reader.pages:
+                    page_text = page.extract_text() or ""
+                    if page_text:
+                        text_parts.append(page_text)
+                full_text = "\n\n".join(text_parts)
+                extracted = {
+                    "page_count": page_count,
+                    "text_available": bool(full_text.strip()),
+                    "text_preview": full_text[:12000],
+                    "extraction_method": "embedded_pdf_text_no_ocr",
+                    "requires_human_review": True,
+                    "manual_fallback_required": not bool(full_text.strip()),
+                    "limitations": [
+                        "La extracción de texto PDF no verifica datos ni totales.",
+                        "No se ejecuta OCR en páginas escaneadas en esta versión.",
+                        "El usuario debe contrastar todo campo con el documento original."
+                    ],
+                }
+            except Exception as exc:
+                import_state = "failed"
+                error_message = f"{type(exc).__name__}: {exc}"
+                extracted = {"requires_human_review": True, "parse_error": error_message}
+        try:
+            with connection:
+                connection.execute(
+                    """INSERT INTO document_imports
+                       (id, original_filename, extension, mime_type, file_size, sha256,
+                        storage_filename, source_kind, import_state, parser_name, parser_version,
+                        extracted_json, error_message, created_by)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (import_id, client_filename, extension, mime, len(raw), sha256,
+                     storage_filename, source_kind, import_state, parser_name, parser_version,
+                     json.dumps(extracted, ensure_ascii=False, sort_keys=True), error_message, created_by),
+                )
+                _audit(connection, created_by, "document_import.received", "document_import",
+                       import_id, {"source_kind": source_kind, "sha256": sha256,
+                                   "import_state": import_state})
+        except sqlite3.IntegrityError as exc:
+            storage_path.unlink(missing_ok=True)
+            raise HTTPException(status_code=409, detail="El archivo ya existe o no se pudo registrar.") from exc
+        return {
+            "id": import_id,
+            "original_filename": client_filename,
+            "source_kind": source_kind,
+            "sha256": sha256,
+            "file_size": len(raw),
+            "import_state": import_state,
+            "parser_name": parser_name,
+            "extracted": extracted,
+            "error_message": error_message,
+            "approval_required": True,
+        }
+
+    @app.get("/document-imports")
+    def list_document_imports(import_state: str | None = None,
+                              connection: sqlite3.Connection = DB):
+        if import_state:
+            rows = connection.execute(
+                "SELECT * FROM document_imports WHERE import_state = ? ORDER BY created_at DESC",
+                (import_state,),
+            ).fetchall()
+        else:
+            rows = connection.execute("SELECT * FROM document_imports ORDER BY created_at DESC").fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["extracted"] = json.loads(item.pop("extracted_json") or "{}")
+            result.append(item)
+        return result
+
+    @app.get("/document-imports/{import_id}")
+    def get_document_import(import_id: str, connection: sqlite3.Connection = DB):
+        imported = connection.execute(
+            "SELECT * FROM document_imports WHERE id = ?", (import_id,)
+        ).fetchone()
+        if not imported:
+            raise HTTPException(status_code=404, detail="Importación documental no encontrada.")
+        result = dict(imported)
+        result["extracted"] = json.loads(result.pop("extracted_json") or "{}")
+        result["stored_original_available"] = (app.state.document_vault / result["storage_filename"]).is_file()
+        return result
+
+    @app.get("/document-imports/{import_id}/original")
+    def download_document_original(import_id: str, connection: sqlite3.Connection = DB):
+        imported = connection.execute(
+            "SELECT * FROM document_imports WHERE id = ?", (import_id,)
+        ).fetchone()
+        if not imported:
+            raise HTTPException(status_code=404, detail="Importación documental no encontrada.")
+        storage_path = app.state.document_vault / imported["storage_filename"]
+        if not storage_path.is_file():
+            raise HTTPException(status_code=404, detail="Archivo original no encontrado en la bóveda.")
+        return FileResponse(
+            storage_path,
+            media_type=imported["mime_type"],
+            filename=imported["original_filename"],
+        )
+
+    @app.post("/document-imports/{import_id}/approve", status_code=201)
+    def approve_document_import(import_id: str, payload: DocumentImportApproval,
+                                connection: sqlite3.Connection = DB):
+        imported = connection.execute(
+            "SELECT * FROM document_imports WHERE id = ?", (import_id,)
+        ).fetchone()
+        if not imported:
+            raise HTTPException(status_code=404, detail="Importación documental no encontrada.")
+        if imported["import_state"] not in ("parsed", "needs_review"):
+            raise HTTPException(status_code=409, detail="La importación no está pendiente de aprobación.")
+        for field_name in ("total_amount", "taxable_base", "igv_amount", "exchange_rate"):
+            field_value = getattr(payload.document, field_name)
+            if field_value is not None:
+                _decimal(field_value, field_name, minimum=Decimal("0"))
+        document_id = _id()
+        try:
+            with connection:
+                connection.execute(
+                    """INSERT INTO documents
+                       (id, issuer_tax_id, receiver_tax_id, document_type, series, number,
+                        issue_date, due_date, currency, exchange_rate, taxable_base, igv_amount,
+                        total_amount, project_id, import_state, source_file_sha256,
+                        source_file_path, parser_name, parser_version, reviewed_by, reviewed_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, ?, ?,
+                               ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))""",
+                    (document_id, payload.document.issuer_tax_id, payload.document.receiver_tax_id,
+                     payload.document.document_type, payload.document.series, payload.document.number,
+                     payload.document.issue_date, payload.document.due_date,
+                     payload.document.currency.upper(), payload.document.exchange_rate,
+                     payload.document.taxable_base, payload.document.igv_amount,
+                     payload.document.total_amount, payload.document.project_id,
+                     imported["sha256"], imported["storage_filename"],
+                     imported["parser_name"], imported["parser_version"], payload.reviewer),
+                )
+                connection.execute(
+                    """UPDATE document_imports SET import_state = 'approved',
+                       linked_document_id = ?, reviewed_by = ?,
+                       reviewed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?""",
+                    (document_id, payload.reviewer, import_id),
+                )
+                _audit(connection, payload.reviewer, "document_import.approved", "document_import",
+                       import_id, {"document_id": document_id, "sha256": imported["sha256"]})
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="Comprobante duplicado o referencia no válida.") from exc
+        return dict(connection.execute("SELECT * FROM documents WHERE id = ?", (document_id,)).fetchone())
 
 
 
