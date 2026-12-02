@@ -527,11 +527,6 @@ CREATE TABLE IF NOT EXISTS document_imports (
 CREATE INDEX IF NOT EXISTS idx_document_imports_state ON document_imports(import_state, created_at);
 CREATE INDEX IF NOT EXISTS idx_document_imports_sha ON document_imports(sha256);
 
-"""
-
-
-def database_path() -> Path:
-    """Resolve the configured local database path.
 CREATE TABLE IF NOT EXISTS bank_accounts (
     id TEXT PRIMARY KEY,
     bank_name TEXT NOT NULL,
@@ -586,6 +581,10 @@ CREATE TABLE IF NOT EXISTS bank_reconciliation_matches (
 );
 
 """
+
+
+def database_path() -> Path:
+    """Resolve the configured local database path."""
     return Path(os.environ.get("BBOS_DB_PATH", "data/boardroom.sqlite3")).expanduser()
 
 
