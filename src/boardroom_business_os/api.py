@@ -389,6 +389,13 @@ class JournalPost(BaseModel):
     poster: str = Field(min_length=2, max_length=120)
 
 
+class JournalReversalCreate(BaseModel):
+    entry_date: str
+    description: str = Field(min_length=3, max_length=500)
+    reference: str | None = None
+    created_by: str = Field(min_length=2, max_length=120)
+
+
 def create_app(db_path: str | Path | None = None) -> FastAPI:
     resolved_path = Path(db_path) if db_path is not None else database_path()
     initialize(resolved_path)
@@ -2176,7 +2183,7 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         return get_journal_entry(entry_id, connection)
 
     @app.post("/journal-entries/{entry_id}/reverse", status_code=201)
-    def reverse_journal_entry(entry_id: str, payload: JournalEntryCreate,
+    def reverse_journal_entry(entry_id: str, payload: JournalReversalCreate,
                               connection: sqlite3.Connection = DB):
         original = connection.execute("SELECT * FROM journal_entries WHERE id = ?", (entry_id,)).fetchone()
         if not original:
@@ -2202,7 +2209,19 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
                 "party_id": line["party_id"],
                 "project_id": line["project_id"],
             })
-        reversal_payload = payload.model_copy(update={"lines": reversed_lines})
+        try:
+            date.fromisoformat(payload.entry_date)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="entry_date debe usar YYYY-MM-DD.") from exc
+        reversal_payload = JournalEntryCreate(
+            entry_date=payload.entry_date,
+            description=payload.description,
+            reference=payload.reference,
+            created_by=payload.created_by,
+            source_type="journal_reversal",
+            source_id=entry_id,
+            lines=[JournalLineInput(**line) for line in reversed_lines],
+        )
         created = create_journal_entry(reversal_payload, connection)
         reversal_id = created["id"]
         with connection:
@@ -2226,7 +2245,7 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
                FROM journal_lines jl
                JOIN journal_entries je ON je.id = jl.journal_entry_id
                JOIN accounts a ON a.id = jl.account_id
-               WHERE je.status IN ('posted','reversed') AND je.entry_date <= ?
+               WHERE je.status = 'posted' AND je.entry_date <= ?
                GROUP BY a.id, a.code, a.name, a.account_class
                ORDER BY a.code""",
             (on_date,),
@@ -2272,10 +2291,10 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         opening = connection.execute(
             """SELECT COALESCE(SUM(CAST(jl.debit_pen AS NUMERIC) - CAST(jl.credit_pen AS NUMERIC)), 0)
                FROM journal_lines jl JOIN journal_entries je ON je.id = jl.journal_entry_id
-               WHERE jl.account_id = ? AND je.status IN ('posted','reversed') AND (? IS NULL OR je.entry_date < ?)""",
+               WHERE jl.account_id = ? AND je.status = 'posted' AND (? IS NULL OR je.entry_date < ?)""",
             (account["id"], from_date, from_date),
         ).fetchone()[0]
-        clauses = ["jl.account_id = ?", "je.status IN ('posted','reversed')"]
+        clauses = ["jl.account_id = ?", "je.status = 'posted'"]
         params = [account["id"]]
         if from_date:
             clauses.append("je.entry_date >= ?")
