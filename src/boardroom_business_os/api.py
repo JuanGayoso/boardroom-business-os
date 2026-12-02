@@ -699,7 +699,7 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         tables = ("parties", "opportunities", "contracts", "projects", "milestones", "documents",
                   "financial_items", "cash_transactions", "payment_allocations", "time_entries",
                   "project_costs", "detraction_records", "fee_receipt_details",
-                  "service_tax_assessments", "tax_rules", "tax_review_imports", "tax_review_import_items",
+                  "service_tax_assessments", "document_imports", "tax_rules", "tax_review_imports", "tax_review_import_items",
                   "agent_runs", "agent_task_runs", "company_memory", "decisions", "action_items", "proposals",
                   "crm_activities", "contract_changes", "billing_events", "exchange_rates", "accounts", "journal_entries", "journal_lines", "audit_events")
         return {
