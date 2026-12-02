@@ -353,6 +353,93 @@ CREATE TABLE IF NOT EXISTS tax_review_import_items (
 );
 CREATE INDEX IF NOT EXISTS idx_tax_review_items_decision ON tax_review_import_items(import_id, decision);
 
+
+CREATE TABLE IF NOT EXISTS proposals (
+    id TEXT PRIMARY KEY,
+    opportunity_id TEXT NOT NULL REFERENCES opportunities(id),
+    version INTEGER NOT NULL,
+    proposal_code TEXT,
+    status TEXT NOT NULL DEFAULT 'draft'
+        CHECK (status IN ('draft', 'submitted', 'accepted', 'rejected', 'withdrawn', 'superseded')),
+    fee_amount TEXT NOT NULL,
+    currency TEXT NOT NULL CHECK (length(currency) = 3),
+    scope_text TEXT,
+    assumptions_text TEXT,
+    exclusions_text TEXT,
+    submitted_at TEXT,
+    decided_at TEXT,
+    win_loss_reason TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    UNIQUE(opportunity_id, version),
+    CHECK (CAST(fee_amount AS NUMERIC) >= 0)
+);
+CREATE INDEX IF NOT EXISTS idx_proposals_opportunity ON proposals(opportunity_id, version);
+
+CREATE TABLE IF NOT EXISTS crm_activities (
+    id TEXT PRIMARY KEY,
+    party_id TEXT REFERENCES parties(id),
+    opportunity_id TEXT REFERENCES opportunities(id),
+    project_id TEXT REFERENCES projects(id),
+    activity_type TEXT NOT NULL CHECK (activity_type IN ('call', 'meeting', 'email', 'site_visit', 'proposal', 'follow_up', 'note', 'other')),
+    occurred_at TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    owner TEXT NOT NULL,
+    next_action TEXT,
+    next_action_due TEXT,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done', 'cancelled')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    CHECK (party_id IS NOT NULL OR opportunity_id IS NOT NULL OR project_id IS NOT NULL)
+);
+CREATE INDEX IF NOT EXISTS idx_crm_activities_date ON crm_activities(occurred_at);
+CREATE INDEX IF NOT EXISTS idx_crm_activities_next_due ON crm_activities(status, next_action_due);
+
+CREATE TABLE IF NOT EXISTS contract_changes (
+    id TEXT PRIMARY KEY,
+    contract_id TEXT NOT NULL REFERENCES contracts(id),
+    change_number INTEGER NOT NULL,
+    description TEXT NOT NULL,
+    amount_delta TEXT NOT NULL,
+    currency TEXT NOT NULL CHECK (length(currency) = 3),
+    status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed', 'approved', 'rejected', 'signed')),
+    requested_date TEXT,
+    approved_by TEXT,
+    approved_at TEXT,
+    signed_date TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    UNIQUE(contract_id, change_number)
+);
+CREATE INDEX IF NOT EXISTS idx_contract_changes_status ON contract_changes(contract_id, status);
+
+CREATE TABLE IF NOT EXISTS billing_events (
+    id TEXT PRIMARY KEY,
+    milestone_id TEXT NOT NULL UNIQUE REFERENCES milestones(id),
+    financial_item_id TEXT NOT NULL UNIQUE REFERENCES financial_items(id),
+    project_id TEXT NOT NULL REFERENCES projects(id),
+    event_date TEXT NOT NULL,
+    amount TEXT NOT NULL,
+    currency TEXT NOT NULL CHECK (length(currency) = 3),
+    status TEXT NOT NULL DEFAULT 'billed' CHECK (status IN ('billed', 'paid', 'cancelled')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS exchange_rates (
+    id TEXT PRIMARY KEY,
+    from_currency TEXT NOT NULL CHECK (length(from_currency) = 3),
+    to_currency TEXT NOT NULL CHECK (length(to_currency) = 3),
+    rate_date TEXT NOT NULL,
+    rate TEXT NOT NULL,
+    rate_type TEXT NOT NULL CHECK (rate_type IN ('accounting', 'tax', 'transaction', 'closing', 'custom')),
+    source TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+    verified_by TEXT,
+    verified_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    UNIQUE(from_currency, to_currency, rate_date, rate_type, source),
+    CHECK (CAST(rate AS NUMERIC) > 0),
+    CHECK (from_currency <> to_currency)
+);
+CREATE INDEX IF NOT EXISTS idx_exchange_rates_lookup ON exchange_rates(from_currency, to_currency, rate_type, rate_date, status);
+
 """
 
 
