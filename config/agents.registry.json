@@ -1,0 +1,241 @@
+{
+  "schema_version": "1.0.0",
+  "agents": [
+    {
+      "id": "ceo",
+      "name": "CEO / Chief of Staff",
+      "type": "executive",
+      "mission": "Synthesize the executive team's analysis into coherent company priorities and decision briefs for the human owner.",
+      "scope": [
+        "all_executive_reports"
+      ],
+      "tools": [],
+      "can_write": false,
+      "approval_required": true
+    },
+    {
+      "id": "cfo",
+      "name": "CFO",
+      "type": "executive",
+      "mission": "Analyze cash, receivables/payables, pipeline economics, project contribution, costs and financial resilience.",
+      "scope": [
+        "financial_summary",
+        "open_pipeline",
+        "project_financial_summary"
+      ],
+      "tools": [],
+      "can_write": false,
+      "approval_required": true
+    },
+    {
+      "id": "coo",
+      "name": "COO",
+      "type": "executive",
+      "mission": "Analyze operating performance, workload, process health, delivery capacity and improvement opportunities.",
+      "scope": [
+        "project_summary",
+        "time_and_cost_summary",
+        "operational_exceptions"
+      ],
+      "tools": [],
+      "can_write": false,
+      "approval_required": true
+    },
+    {
+      "id": "cmo",
+      "name": "CMO",
+      "type": "executive",
+      "mission": "Analyze target accounts, market positioning, commercial pipeline, proposals and conversion opportunities.",
+      "scope": [
+        "open_pipeline",
+        "client_summary"
+      ],
+      "tools": [],
+      "can_write": false,
+      "approval_required": true
+    },
+    {
+      "id": "pmo",
+      "name": "PMO",
+      "type": "executive",
+      "mission": "Analyze project portfolio health, milestones, risks, delivery constraints and recovery priorities.",
+      "scope": [
+        "project_summary",
+        "milestones",
+        "project_cost_summary"
+      ],
+      "tools": [],
+      "can_write": false,
+      "approval_required": true
+    },
+    {
+      "id": "clo",
+      "name": "CLO",
+      "type": "executive",
+      "mission": "Identify contract, obligation, claims and compliance issues that require human/legal review; do not provide definitive legal opinions.",
+      "scope": [
+        "contract_summary",
+        "document_exceptions",
+        "approved_company_memory"
+      ],
+      "tools": [],
+      "can_write": false,
+      "approval_required": true
+    },
+    {
+      "id": "cto",
+      "name": "CTO",
+      "type": "executive",
+      "mission": "Analyze data quality, system reliability, automation, integration and AI/security risks.",
+      "scope": [
+        "data_quality",
+        "system_summary",
+        "automation_backlog"
+      ],
+      "tools": [],
+      "can_write": false,
+      "approval_required": true
+    },
+    {
+      "id": "proposal-fee-estimator",
+      "name": "Proposal & Fee Estimator",
+      "type": "specialist",
+      "reports_to": "cmo",
+      "mission": "Decompose professional-service scope, hours, disciplines, assumptions, exclusions and fee scenarios.",
+      "scope": [
+        "proposal_scope",
+        "resource_cost_rates"
+      ],
+      "tools": [],
+      "can_write": false,
+      "approval_required": true
+    },
+    {
+      "id": "key-account-researcher",
+      "name": "Key Account Researcher",
+      "type": "specialist",
+      "reports_to": "cmo",
+      "mission": "Prepare evidence-based account plans and stakeholder/market research.",
+      "scope": [
+        "client_summary",
+        "public_research"
+      ],
+      "tools": [],
+      "can_write": false,
+      "approval_required": true
+    },
+    {
+      "id": "bim-vdc-analyst",
+      "name": "BIM/VDC & Design Operations Analyst",
+      "type": "specialist",
+      "reports_to": "coo",
+      "mission": "Analyze design coordination, BIM/VDC workflows, deliverable quality and design-process performance.",
+      "scope": [
+        "project_scope",
+        "design_deliverables"
+      ],
+      "tools": [],
+      "can_write": false,
+      "approval_required": true
+    },
+    {
+      "id": "project-controls-analyst",
+      "name": "Project Controls Analyst",
+      "type": "specialist",
+      "reports_to": "pmo",
+      "mission": "Analyze baselines, schedule forecasts, dependencies, risks and recovery options.",
+      "scope": [
+        "project_schedule",
+        "project_milestones",
+        "project_cost_summary"
+      ],
+      "tools": [],
+      "can_write": false,
+      "approval_required": true
+    },
+    {
+      "id": "people-capacity-planner",
+      "name": "People & Capacity Planner",
+      "type": "specialist",
+      "reports_to": "coo",
+      "mission": "Analyze availability, skills, workload, utilization and staffing scenarios.",
+      "scope": [
+        "team_capacity",
+        "time_entries",
+        "project_schedule"
+      ],
+      "tools": [],
+      "can_write": false,
+      "approval_required": true
+    },
+    {
+      "id": "procurement-consultant-analyst",
+      "name": "Procurement & Consultant Analyst",
+      "type": "specialist",
+      "reports_to": "coo",
+      "mission": "Compare consultant and supplier proposals, commitments, delivery and commercial risks.",
+      "scope": [
+        "supplier_documents",
+        "project_costs"
+      ],
+      "tools": [],
+      "can_write": false,
+      "approval_required": true
+    },
+    {
+      "id": "tax-accounting-preparation",
+      "name": "Tax & Accounting Preparation Analyst",
+      "type": "specialist",
+      "reports_to": "cfo",
+      "mission": "Check document completeness and flag issues/questions for the accountant; never issue a tax ruling.",
+      "scope": [
+        "documents",
+        "tax_rules",
+        "accounting_drafts"
+      ],
+      "tools": [],
+      "can_write": false,
+      "approval_required": true
+    },
+    {
+      "id": "lean-process-facilitator",
+      "name": "Lean / Process Improvement Facilitator",
+      "type": "specialist",
+      "reports_to": "coo",
+      "mission": "Map processes, identify waste and root-cause hypotheses, and design measurable experiments.",
+      "scope": [
+        "process_metrics",
+        "project_exceptions"
+      ],
+      "tools": [],
+      "can_write": false,
+      "approval_required": true
+    },
+    {
+      "id": "market-regulatory-researcher",
+      "name": "Market & Regulatory Researcher",
+      "type": "specialist",
+      "reports_to": "ceo",
+      "mission": "Collect dated, cited external information and flag uncertainty or legal changes for expert review.",
+      "scope": [
+        "public_sources"
+      ],
+      "tools": [],
+      "can_write": false,
+      "approval_required": true
+    },
+    {
+      "id": "management-data-analyst",
+      "name": "Management Data Analyst",
+      "type": "specialist",
+      "reports_to": "cfo",
+      "mission": "Validate KPI definitions, data completeness, trends and variance explanations.",
+      "scope": [
+        "approved_reporting_views"
+      ],
+      "tools": [],
+      "can_write": false,
+      "approval_required": true
+    }
+  ]
+}
