@@ -23,7 +23,7 @@ For 2026 the combined rate published by SUNAT is 18%, split as 15.5% IGV + 2.5% 
 
 ## 3. Detracciones / SPOT — important for architecture services
 
-The current SUNAT appendix lists "Otros servicios empresariales" (Anexo III, numeral 5) and expressly includes activities of architecture and engineering and related technical advisory services, CIIU Rev. 3 code 7421. SUNAT's update table says 12% applies from 01-04-2018 for those listed services. The service category and the contract's actual scope must still be checked.
+The current SUNAT appendix lists "Otros servicios empresariales" (Anexo III, numeral 5) and expressly includes activities of architecture and engineering and related technical advisory services, CIIU Rev. 3 code 7421. SUNAT's update table says 12% applies from 01-04-2018 for those listed services. The service category and the contract's actual scope must still be checked. SUNAT also lists exceptions for Anexo III services, including cases involving a non-domiciled user; verify the exception conditions for each customer/operation. A foreign customer may therefore affect both export-of-services analysis and SPOT applicability, but those are separate legal tests.
 
 The same appendix treats "Contratos de construcción" separately (Anexo III, numeral 9) with 4%, for activities under the construction definition of the IGV law. Do not classify architectural design/engineering consulting as a construction contract merely because it concerns a building project. Mixed contracts require review and possibly scope separation.
 
