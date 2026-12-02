@@ -634,7 +634,7 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         tables = ("parties", "opportunities", "contracts", "projects", "milestones", "documents",
                   "financial_items", "cash_transactions", "payment_allocations", "time_entries",
                   "project_costs", "detraction_records", "fee_receipt_details",
-                  "service_tax_assessments", "tax_rules", "tax_review_imports", "tax_review_import_items",\n
+                  "service_tax_assessments", "tax_rules", "tax_review_imports", "tax_review_import_items",
                   "agent_runs", "agent_task_runs", "company_memory", "decisions", "action_items", "proposals",\n                  "crm_activities", "contract_changes", "billing_events", "exchange_rates", "audit_events")
         return {
             "format": "bbos-json-export-v1",
