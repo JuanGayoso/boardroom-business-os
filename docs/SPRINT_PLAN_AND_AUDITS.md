@@ -36,6 +36,8 @@ Delivered: MIT license, documentation, local Python/FastAPI/SQLite service, part
 
 **Delivered:** XML/PDF original-file vault, SHA-256 deduplication, document import queue, basic UBL extraction, PDF embedded-text extraction (no OCR), manual correction and approval; receivables/payables with partial settlements; FX-rate records with source/date/type and approval; configurable accounts; balanced PEN journals; separate review, approval and posting identities; journal reversal; general ledger and trial balance.
 
+**Delivered additionally:** verified database + document-vault backup and safe restore, with manifest, SHA-256, SQLite integrity and path traversal protections.
+
 **Remaining:** full SUNAT UBL profile/XSD/signature validation, OCR for scanned PDF, bank accounts and statement reconciliation, official daily exchange-rate feed, automatic PEN conversion and exchange differences, full PCGE account catalogue and company mapping, automatic source-event journal postings, automatic invoice-to-AR/AP and credit/debit note settlement.
 
 **Audit checks:** original bytes retained; duplicate files rejected; no parser auto-approval; journals must balance; approver differs from reviewer; poster differs from both; posted journals are immutable; corrections require a reversal entry; ledger/trial balance include the original and posted reversal pair.
