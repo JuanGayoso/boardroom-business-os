@@ -220,3 +220,145 @@ def test_fee_receipt_and_detraction_review_records(tmp_path):
     })
     assert deposit.status_code == 200
     assert deposit.json()["status"] == "deposited"
+
+
+def test_proposal_versions_award_and_convert_opportunity_without_double_count(tmp_path):
+    client = client_for(tmp_path)
+    party = client.post("/parties", json={"kind": "client", "name": "Cliente propuesta"}).json()
+    opportunity = client.post("/opportunities", json={
+        "party_id": party["id"], "name": "Diseño integral",
+        "fee_amount": "90000", "currency": "PEN", "probability": "0.5"
+    }).json()
+
+    first = client.post(f"/opportunities/{opportunity['id']}/proposals", json={
+        "fee_amount": "88000", "currency": "PEN", "scope_text": "Anteproyecto"
+    })
+    second = client.post(f"/opportunities/{opportunity['id']}/proposals", json={
+        "fee_amount": "95000", "currency": "PEN", "scope_text": "Proyecto integral"
+    })
+    assert first.status_code == 201
+    assert second.status_code == 201
+    assert first.json()["version"] == 1
+    assert second.json()["version"] == 2
+
+    submitted = client.post(f"/proposals/{second.json()['id']}/status", json={
+        "status": "submitted"
+    })
+    assert submitted.status_code == 200
+    accepted = client.post(f"/proposals/{second.json()['id']}/accept-and-convert", json={
+        "project_name": "Edificio de prueba", "signed_date": "2026-12-02"
+    })
+    assert accepted.status_code == 201
+    assert client.get("/reports/pipeline").json() == []
+    contract_value = client.get(f"/contracts/{accepted.json()['contract_id']}/value").json()
+    assert contract_value["current_contract_value"] == "95000"
+
+
+def test_crm_activities_and_signed_contract_change_value(tmp_path):
+    client = client_for(tmp_path)
+    party = client.post("/parties", json={"kind": "client", "name": "Cliente contrato"}).json()
+    opportunity = client.post("/opportunities", json={
+        "party_id": party["id"], "name": "Expediente",
+        "fee_amount": "100000", "currency": "PEN", "probability": "0.7"
+    }).json()
+    converted = client.post(f"/opportunities/{opportunity['id']}/convert", json={
+        "project_name": "Proyecto con cambios"
+    }).json()
+
+    activity = client.post("/crm/activities", json={
+        "party_id": party["id"], "opportunity_id": opportunity["id"],
+        "activity_type": "meeting", "occurred_at": "2026-12-02",
+        "summary": "Reunión de coordinación comercial",
+        "owner": "CMO", "next_action": "Enviar propuesta", "next_action_due": "2026-12-05"
+    })
+    assert activity.status_code == 201
+    assert len(client.get(f"/crm/activities?opportunity_id={opportunity['id']}").json()) == 1
+
+    change = client.post(f"/contracts/{converted['contract_id']}/changes", json={
+        "description": "Ampliación de alcance", "amount_delta": "15000",
+        "currency": "PEN", "requested_date": "2026-12-02"
+    })
+    assert change.status_code == 201
+    before = client.get(f"/contracts/{converted['contract_id']}/value").json()
+    assert before["current_contract_value"] == "100000"
+
+    approved = client.post(f"/contract-changes/{change.json()['id']}/review", json={
+        "reviewer": "Director", "decision": "approved"
+    })
+    assert approved.status_code == 200
+    still_unsigned = client.get(f"/contracts/{converted['contract_id']}/value").json()
+    assert still_unsigned["current_contract_value"] == "100000"
+
+    signed = client.post(f"/contract-changes/{change.json()['id']}/sign", json={
+        "signed_by": "Director", "signed_date": "2026-12-03"
+    })
+    assert signed.status_code == 200
+    after = client.get(f"/contracts/{converted['contract_id']}/value").json()
+    assert after["current_contract_value"] == "115000"
+
+
+def test_milestone_billing_partial_and_full_collection_updates_status(tmp_path):
+    client = client_for(tmp_path)
+    party = client.post("/parties", json={"kind": "client", "name": "Cliente hito"}).json()
+    opportunity = client.post("/opportunities", json={
+        "party_id": party["id"], "name": "Consultoría",
+        "fee_amount": "40000", "currency": "PEN", "probability": "0.9"
+    }).json()
+    converted = client.post(f"/opportunities/{opportunity['id']}/convert", json={
+        "project_name": "Proyecto hitos"
+    }).json()
+    project_id = converted["project_id"]
+    milestone = client.post(f"/projects/{project_id}/milestones", json={
+        "name": "Entrega de anteproyecto", "fee_amount": "20000",
+        "currency": "PEN", "due_date": "2026-12-20"
+    }).json()
+
+    assert client.post(f"/milestones/{milestone['id']}/status",
+                       json={"status": "in_progress"}).status_code == 200
+    accepted = client.post(f"/milestones/{milestone['id']}/status",
+                           json={"status": "accepted"})
+    assert accepted.status_code == 200
+    billed = client.post(f"/projects/{project_id}/milestones/{milestone['id']}/bill")
+    assert billed.status_code == 201
+    item_id = billed.json()["financial_item_id"]
+
+    partial = client.post("/cash-transactions", json={
+        "direction": "receipt", "transaction_date": "2026-12-22",
+        "amount": "8000", "currency": "PEN",
+        "allocations": [{"financial_item_id": item_id, "amount": "8000"}]
+    })
+    assert partial.status_code == 201
+    assert client.get("/billing-events").json()[0]["status"] == "billed"
+    assert client.get(f"/financial-items?direction=receivable").json()[0]["open_balance"] == "12000"
+
+    final = client.post("/cash-transactions", json={
+        "direction": "receipt", "transaction_date": "2026-12-24",
+        "amount": "12000", "currency": "PEN",
+        "allocations": [{"financial_item_id": item_id, "amount": "12000"}]
+    })
+    assert final.status_code == 201
+    assert client.get("/billing-events").json()[0]["status"] == "paid"
+    milestone_rows = client.get("/billing-events").json()
+    assert milestone_rows[0]["status"] == "paid"
+
+
+def test_exchange_rate_pending_is_not_returned_until_approved_and_date_matches(tmp_path):
+    client = client_for(tmp_path)
+    rate = client.post("/exchange-rates", json={
+        "from_currency": "USD", "to_currency": "PEN",
+        "rate_date": "2026-12-01", "rate": "3.75",
+        "rate_type": "accounting", "source": "Fuente oficial de prueba"
+    })
+    assert rate.status_code == 201
+    pending = client.get("/exchange-rates?from_currency=USD&to_currency=PEN&rate_type=accounting&on_date=2026-12-02")
+    assert pending.json() == []
+
+    approved = client.post(f"/exchange-rates/{rate.json()['id']}/review", json={
+        "reviewer": "Contador", "decision": "approved"
+    })
+    assert approved.status_code == 200
+    found = client.get("/exchange-rates?from_currency=USD&to_currency=PEN&rate_type=accounting&on_date=2026-12-02")
+    assert len(found.json()) == 1
+    assert found.json()[0]["rate"] == "3.75"
+    before = client.get("/exchange-rates?from_currency=USD&to_currency=PEN&rate_type=accounting&on_date=2026-11-30")
+    assert before.json() == []
