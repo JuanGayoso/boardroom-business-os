@@ -86,6 +86,15 @@ def collect_company_snapshot(connection: sqlite3.Connection, data_cutoff: str) -
     pending_costs = connection.execute("SELECT COUNT(*) AS count FROM project_costs WHERE approval_status = 'pending'").fetchone()["count"]
     pending_documents = connection.execute("SELECT COUNT(*) AS count FROM documents WHERE import_state IN ('received','parsed','needs_review')").fetchone()["count"]
     unresolved_assessments = connection.execute("SELECT COUNT(*) AS count FROM service_tax_assessments WHERE status = 'needs_review'").fetchone()["count"]
+    approved_memory_rows = connection.execute(
+        """SELECT memory_key, content, source_reference, confidence, created_at, expires_at
+           FROM company_memory
+           WHERE scope = 'company' AND status = 'approved'
+           AND (expires_at IS NULL OR expires_at >= ?)
+           ORDER BY created_at DESC LIMIT 40""",
+        (data_cutoff,),
+    ).fetchall()
+    approved_company_memory = [dict(row) for row in approved_memory_rows]
     cash_rows = connection.execute(
         "SELECT direction, currency, SUM(CAST(amount AS NUMERIC)) AS total FROM cash_transactions GROUP BY direction, currency"
     ).fetchall()
@@ -107,6 +116,7 @@ def collect_company_snapshot(connection: sqlite3.Connection, data_cutoff: str) -
         "pending_project_costs": pending_costs,
         "pending_documents": pending_documents,
         "service_tax_reviews_pending": unresolved_assessments,
+        "approved_company_memory": approved_company_memory,
         "data_limitations": [
             "Prototype dataset may be incomplete; do not infer absence of a risk from absence of a record.",
             "No complete bank reconciliation, accounting ledger, capacity calendar or full project baseline exists yet.",
@@ -117,7 +127,12 @@ def collect_company_snapshot(connection: sqlite3.Connection, data_cutoff: str) -
 
 
 def _context_for_agent(agent_id: str, snapshot: dict[str, Any]) -> dict[str, Any]:
-    common = {"data_cutoff": snapshot["data_cutoff"], "company_profile": snapshot["company_profile"], "data_limitations": snapshot["data_limitations"]}
+    common = {
+        "data_cutoff": snapshot["data_cutoff"],
+        "company_profile": snapshot["company_profile"],
+        "approved_company_memory": snapshot["approved_company_memory"],
+        "data_limitations": snapshot["data_limitations"],
+    }
     views = {
         "cfo": ["pipeline_by_currency", "open_receivables_payables_by_currency", "recorded_cash_by_currency", "projects", "pending_project_costs"],
         "cmo": ["open_opportunities", "pipeline_by_currency"],
