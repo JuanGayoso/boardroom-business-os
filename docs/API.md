@@ -29,6 +29,9 @@ Base URL: `http://127.0.0.1:8000`. Interactive OpenAPI documentation: `/docs`.
 | POST | `/tax/rules` | Create an inactive draft tax rule |
 | POST | `/tax/rules/{id}/approve` | Activate after source/date/reviewer metadata is supplied |
 | GET | `/tax/rules/active` | Retrieve approved rules effective on a date |
+| POST | `/tax-review/import` | Import an accountant-reviewed 2026 package; records feedback only, no activation |
+| GET | `/tax-review/imports` | List accountant feedback imports |
+| GET | `/tax-review/imports/{id}` | Inspect comments, decisions, corrections and original values |
 
 ## Projects and treasury
 
@@ -63,6 +66,47 @@ curl -X POST http://127.0.0.1:8000/opportunities \
   -d '{"party_id":"PASTE_PARTY_ID","name":"Diseño de edificio","fee_amount":"85000.00","currency":"PEN","probability":"0.35","service_line":"Arquitectura"}'
 ```
 
+
+## Multi-agent operating system
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/agents` | List executive and specialist agent definitions |
+| GET | `/agent-workflows` | List configured workflows |
+| POST | `/agent-workflows/weekly-company-review` | Run six executive reviews followed by CEO synthesis |
+| GET | `/agent-runs` | List workflow runs |
+| GET | `/agent-runs/{id}` | Inspect task-level status, inputs, outputs and errors |
+| POST | `/company-memory` | Propose company or project memory (starts pending) |
+| GET | `/company-memory` | List memory by scope and status |
+| POST | `/company-memory/{id}/review` | Approve/reject a memory proposal |
+| POST | `/decisions` | Register a proposed decision |
+| GET | `/decisions` | List decisions |
+| POST | `/decisions/{id}/review` | Record owner decision |
+| POST | `/action-items` | Register a proposed action |
+| GET | `/action-items` | List action register |
+| POST | `/action-items/{id}/approve` | Approve an action |
+| POST | `/action-items/{id}/status` | Advance approved action status |
+
+### Run the weekly executive review
+
+Configure `BBOS_LLM_API_KEY` (or `OPENAI_API_KEY`) and `BBOS_LLM_MODEL` in the environment, then:
+
+```bash
+curl -X POST http://127.0.0.1:8000/agent-workflows/weekly-company-review \
+  -H "Content-Type: application/json" \
+  -d '{"question":"¿Qué debe priorizar la dirección esta semana?","data_cutoff":"2026-12-02"}'
+```
+
+The workflow builds one company snapshot, asks CFO, CMO, PMO, COO, CLO and CTO to analyse role-scoped information, then asks CEO to synthesize only if all six reports succeed. A failed task returns a `partial` status and prevents false final synthesis. Agent runs and task outputs are persisted.
+
+### Import accountant feedback
+
+```bash
+bbos import-accountant-review ./peru-tax-baseline-2026-reviewed.json --imported-by "Juan Gayoso"
+```
+
+The import response includes an `import_id`. Inspect it at `GET /tax-review/imports/{import_id}`. Import does not activate tax rules.
+
 ## Important semantics
 
 - Currency is mandatory on monetary records. Amounts are transmitted as decimal strings; do not send JavaScript floating-point calculations as the source of truth.
@@ -70,4 +114,4 @@ curl -X POST http://127.0.0.1:8000/opportunities \
 - Open receivables/payables, probability-weighted pipeline and recorded cash are reported as separate lifecycle views; do not add them together as if they were the same income.
 - Documents and XML parse results are review-required. XML parsing does not validate the complete SUNAT profile, digital signature or tax classification.
 - Tax rule records are drafts by default. Service tax decisions, detracción amounts and fourth-category withholding values are manually recorded and need professional validation.
-- Current API has no authentication, authorization or CSRF layer. Keep it bound to localhost and do not expose it to a network.
+- Current API has no authentication, authorization or CSRF layer. Reviewer names are free-text metadata. Keep it bound to localhost and do not expose it to a network. Agent tools are read-only; the provider receives curated summaries and approved company memory.
