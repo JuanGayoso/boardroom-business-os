@@ -1,0 +1,71 @@
+{
+  "workflow_key": "weekly_company_review",
+  "name": "Weekly Company Review",
+  "version": "1.0.0",
+  "owner": "ceo",
+  "trigger": "weekly_schedule_or_owner_request",
+  "objective": "Produce a concise, evidence-grounded company operating review and decision brief.",
+  "required_inputs": [
+    "review_period_start",
+    "review_period_end",
+    "data_cutoff",
+    "owner_question"
+  ],
+  "steps": [
+    {
+      "step": "snapshot",
+      "kind": "data_snapshot",
+      "description": "Build one consistent, read-only snapshot from authorized business data."
+    },
+    {
+      "step": "executive_reviews",
+      "kind": "parallel_agent_group",
+      "agents": [
+        "cfo",
+        "cmo",
+        "pmo",
+        "coo",
+        "clo",
+        "cto"
+      ],
+      "depends_on": [
+        "snapshot"
+      ],
+      "fail_policy": "no_final_synthesis_on_required_agent_failure"
+    },
+    {
+      "step": "ceo_synthesis",
+      "kind": "agent_task",
+      "agent": "ceo",
+      "depends_on": [
+        "executive_reviews"
+      ],
+      "description": "Synthesize the six executive reports into priorities, decisions and proposed actions."
+    },
+    {
+      "step": "human_review",
+      "kind": "approval_gate",
+      "approver": "human_owner",
+      "description": "Human reviews and approves/rejects proposed decisions/actions."
+    }
+  ],
+  "output_contract": [
+    "company_pulse",
+    "critical_exceptions",
+    "opportunities",
+    "project_risks",
+    "financial_outlook",
+    "cross_functional_tradeoffs",
+    "decisions_required",
+    "proposed_actions",
+    "data_gaps",
+    "sources_and_cutoff"
+  ],
+  "guardrails": [
+    "agents_are_read_only",
+    "do_not_execute_actions",
+    "no_tax_or_legal_opinions",
+    "expose_missing_data",
+    "label_facts_vs_hypotheses"
+  ]
+}
