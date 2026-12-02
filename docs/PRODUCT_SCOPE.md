@@ -1,84 +1,88 @@
-# Product scope and MVP
+# Product scope — the multi-agent company operating system
 
-## 1. Product definition
+## 1. The product in one sentence
 
-BoardRoom Business OS (BBOS) is a governed operating environment for a service company. It has two connected planes:
+**BoardRoom Business OS is a virtual leadership and operating team that helps the owners and managers run, understand, improve and grow a company.** It provides continuous analysis, advice, planning, coordination and follow-through through specialized AI agents working from a shared, governed company context.
 
-- **Business system of record:** CRM, clients, projects, contracts, documents, billing, receivables/payables, cash, tax support and management reporting.
-- **Agent operating system:** roles, skills, rules, procedures, memory, orchestration, approvals, evaluations and audit records.
+It is not an ERP with chatbots attached. The multi-agent organization is the product. CRM, project controls, finance, accounting support, documents and other systems are the operational memory and tools that allow the organization to reason from real company information.
 
-Business records remain authoritative. Agent summaries and recommendations never become accounting entries or legal determinations by themselves.
+## 2. What the system should help the company do
 
-## 2. Reference company profile
+BBOS should help leadership answer:
+- Are we working on the right strategy and priorities?
+- Which opportunities should we pursue, price differently, decline or renegotiate?
+- Is our pipeline sufficient and likely to convert?
+- Which projects are at risk of schedule slippage, scope creep, low margin or client dissatisfaction?
+- Do we have the right people and capacity for the work we are selling?
+- What is happening to cash, collections, payables, profitability and working capital?
+- Are proposals, contracts and delivery obligations commercially safe?
+- Where are processes wasting time or producing rework?
+- Which improvements will create the highest value, and how will we know they worked?
+- What decisions should the owner make this week, and what evidence supports them?
 
-The initial template is for a Peruvian architecture/engineering consultancy:
-- Revenue primarily from professional services and project-based contracts.
-- Fees may be fixed, milestone-based, time-based, progress-based or mixed.
-- Projects have deliverables, schedules, team allocations, professional hours, consultants/subcontractors and reimbursable expenses.
-- Clients may be local or foreign; projects and services require an explicit tax/export review.
-- Suppliers include companies issuing electronic invoices and independent professionals issuing receipts for fees (recibos por honorarios).
-- Main working currencies: PEN and USD.
+The system must not only answer questions. It should proactively surface exceptions, formulate options, assign analysis to the right agents, recommend actions, track approved decisions and revisit outcomes.
 
-All sample company and transaction data must be synthetic unless a user explicitly imports real data.
+## 3. Two connected foundations
 
-## 3. MVP modules
+### A. Agent Operating System — the core product
+Executive team, specialist agents, skills, procedures, workflows, shared company context, memory, decision log, evidence register, action tracking, approvals, evaluation and audit. The operating system should support daily exceptions, weekly operating reviews, monthly management reviews and quarterly strategy cycles.
 
-### A. Organization and master data
-Company profile, RUC, fiscal address, users, roles, clients, contacts, suppliers, professionals, bank accounts, currencies and project categories.
+### B. Business Data & Tools Layer — the evidence and action substrate
+CRM and commercial pipeline; clients, proposals, contracts and projects; project delivery and capacity; documents, billing, receivables/payables, cash and management accounts; Peru tax/accounting support; and later integrations with Odoo, Microsoft 365, email, calendars, document stores, BIM/project systems and other company tools.
 
-### B. CRM
-Lead → qualified opportunity → proposal → negotiation → won/lost. Store expected amount, currency, probability, expected decision date, next action, owner and evidence. Weighted pipeline is amount × probability, but never treated as confirmed income.
+SQLite and the first local CRM/ERP modules are a proof-of-concept data layer, not the definition of the product.
 
-### C. Contracts and projects
-Contract, scope, fee model, signed value, change orders, project, phases, milestones, deliverables, planned/actual dates, project manager, team assignments, timesheets, consultant commitments and reimbursable expenses.
+## 4. Reference organization: Peruvian architecture and engineering consultancy
 
-Project profitability should distinguish:
-- Contracted fee and approved changes.
-- Invoiced revenue.
-- Collected revenue.
-- Direct labor cost (hours × approved cost rate).
-- Subcontractor and other direct costs.
-- Forecast cost to complete.
-- Contribution / margin, with calculation basis visible.
+The initial model is tailored to a professional-services company like Icónica:
+- Design and consulting revenue is won through relationships, proposals and contracts.
+- Work is organized as client projects with scopes, deliverables, milestones and fee models.
+- Project profitability depends on professional hours, disciplines, external consultants, revisions, coordination and scope changes.
+- Resources are shared between concurrent projects, so capacity and sequencing matter.
+- Cash depends on advances, milestone billing, progress valuations, client acceptance, invoice terms and collections.
+- Suppliers include companies and independent professionals issuing recibos por honorarios.
+- Local and foreign clients require distinct tax review.
+- Management needs a combined view of sales, backlog, utilization, project performance, cash and strategic priorities.
 
-### D. Documents and billing
-Document register with issuer/receiver, document type, series/number, dates, currency, exchange rate, bases, taxes, totals, payment terms, project/contract linkage, source file and review state. Support invoices, credit/debit notes and receipts relevant to the workflow; define each supported XML profile explicitly.
+## 5. Executive agent organization
 
-### E. Treasury
-Receivables/payables, due dates, partial payments/collections, payment allocations, cash/bank accounts, transfers and bank reconciliation references. Forecast view separates:
-1. confirmed contractual/billing obligations,
-2. issued but unpaid documents,
-3. expected opportunities weighted by probability,
-4. discretionary or unapproved assumptions.
+- **CEO / Chief of Staff:** direction, priorities, trade-offs, decision briefs and cross-functional coordination.
+- **CFO:** financial health, cash, budgets, pricing economics, project contribution, receivables/payables and accountant coordination.
+- **COO:** operating model, processes, capacity, utilization, quality, workload and improvement.
+- **PMO:** portfolio, project performance, delivery risk, schedules, scope, milestones and project controls.
+- **CLO:** contract obligations, commercial risks, claims, compliance watch and issue spotting; not a substitute for counsel.
+- **CMO:** market, positioning, key accounts, development, content, lead generation, proposals and conversion.
+- **CTO:** information systems, data quality, automation, integrations, AI governance and cybersecurity.
 
-Lifecycle transitions must prevent the same forecast amount from appearing again as a second independent cash inflow after it becomes a contract or invoice.
+Specialists are called for deeper analysis: key-account research, proposal/fee estimation, architecture/BIM/VDC operations, project controls, people/capacity, procurement, tax-document preparation, Lean improvement, market/regulatory research and management analytics.
 
-### F. Tax and accounting support
-Effective-dated configuration for IGV, export-of-services assessment, SPOT/detracciones, fourth-category receipts/withholding and PCGE account mapping. Provide draft journal proposals, journals, general ledger and trial balance only after human approval. The MVP is not a tax-return filing tool.
+## 6. Standard management cycles
 
-### G. Management
-Sales conversion, pipeline, backlog, project margin, utilization, billed vs collected, ageing, payables, cash runway and forecast variance.
+- **Daily:** urgent exceptions, overdue decisions, cash/collection alerts, project blockers and client matters.
+- **Weekly:** company pulse, sales pipeline, project health, resource capacity, cash outlook, risks and decisions.
+- **Monthly:** management performance, project profitability, commercial conversion, cash, cost, utilization and improvement outcomes.
+- **Quarterly:** strategy, target markets, service portfolio, pricing, capacity, investment and capability-building.
 
-## 4. Out of scope for first MVP
+## 7. Agent workflow principles
 
-- Direct SUNAT submission, declaration, payment or certification.
-- Automatic legal determination of exported-service treatment.
-- Payroll, inventory, fixed assets depreciation, full statutory financial statements.
-- Automatic bank connectivity or unattended payment execution.
-- Multi-tenant SaaS, complex consolidation and multi-company eliminations.
-- Autonomous agent writes to accounting or tax records.
+1. Start with a clear business question or trigger.
+2. Retrieve authorized data and disclose its cutoff date.
+3. Assign work to agents by responsibility and expertise.
+4. Parallelize only independent analysis; preserve dependency order.
+5. State evidence, assumptions, unknowns, risks and confidence.
+6. Have CEO/Chief of Staff synthesize cross-functional implications.
+7. Present options, recommendation, expected effect, cost/effort, owner and success metric.
+8. Obtain human approval for consequential decisions and external actions.
+9. Record the decision and follow-up; measure whether results occurred.
 
-## 5. MVP acceptance definition
+## 8. Business records are not agent memory
 
-A user can:
-1. Create a client and opportunity, submit a proposal, set a close probability and see weighted pipeline.
-2. Convert a won opportunity into a contract/project without duplicating pipeline value.
-3. Define project fee milestones, deliverables, time, expenses and suppliers.
-4. Register an issued or received document from XML, assisted PDF capture or manual entry.
-5. Link invoices/receipts to client, supplier, contract and project.
-6. Record partial collection/payment and see open balances and due dates.
-7. View cash flow separated into confirmed and probabilistic amounts.
-8. Work with PEN/USD and explicit, auditable exchange rates.
-9. Prepare a tax/accounting review packet with source evidence and configured rules.
-10. Export/import JSON and create/restore a verified backup.
-11. Inspect an audit trail for every material change.
+The database is the source of truth for operational facts. Agent memory stores approved context, decisions and lessons with provenance. It must never turn an agent guess into a company fact.
+
+## 9. Initial releases
+
+The current branch is a foundation prototype. The next product increments must implement the Agent Operating System and advisory workflows alongside the business-data layer. Expanding the ERP in isolation is not an acceptable product strategy.
+
+## 10. Acceptance vision
+
+An owner can request a weekly company review, evaluate an opportunity with cross-functional perspectives, identify projects requiring attention, design a process improvement, approve or reject recommended actions and inspect the evidence behind each recommendation.
