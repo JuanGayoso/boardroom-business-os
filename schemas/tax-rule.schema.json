@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/boardroom-business-os/tax-rule.schema.json",
+  "title": "Effective-dated tax rule",
+  "type": "object",
+  "required": ["id", "rule_type", "status"],
+  "properties": {
+    "id": {"type": "string", "minLength": 1},
+    "rule_type": {"type": "string", "enum": ["igv", "export_service", "detraction_spot", "fourth_category_withholding", "exchange_rate", "other"]},
+    "operation_code": {"type": ["string", "null"]},
+    "rate": {"type": ["number", "null"], "minimum": 0},
+    "threshold": {"type": ["number", "null"], "minimum": 0},
+    "base_definition": {"type": ["string", "null"]},
+    "effective_from": {"type": ["string", "null"], "format": "date"},
+    "effective_to": {"type": ["string", "null"], "format": "date"},
+    "source": {"type": ["string", "null"]},
+    "verified_at": {"type": ["string", "null"], "format": "date"},
+    "approved_by": {"type": ["string", "null"]},
+    "status": {"type": "string", "enum": ["draft", "verified", "approved", "inactive"]}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"status": {"const": "approved"}}},
+      "then": {"required": ["effective_from", "source", "verified_at", "approved_by"]}
+    }
+  ],
+  "additionalProperties": false
+}
