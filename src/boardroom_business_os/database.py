@@ -131,6 +131,117 @@ CREATE TABLE IF NOT EXISTS audit_events (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_events(entity_type, entity_id);
+
+CREATE TABLE IF NOT EXISTS financial_items (
+    id TEXT PRIMARY KEY,
+    direction TEXT NOT NULL CHECK (direction IN ('receivable', 'payable')),
+    party_id TEXT NOT NULL REFERENCES parties(id),
+    document_id TEXT UNIQUE REFERENCES documents(id),
+    project_id TEXT REFERENCES projects(id),
+    description TEXT NOT NULL,
+    amount TEXT NOT NULL,
+    open_balance TEXT NOT NULL,
+    currency TEXT NOT NULL CHECK (length(currency) = 3),
+    due_date TEXT,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'partial', 'settled', 'void')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    CHECK (CAST(amount AS NUMERIC) >= 0),
+    CHECK (CAST(open_balance AS NUMERIC) >= 0)
+);
+CREATE INDEX IF NOT EXISTS idx_financial_items_due ON financial_items(direction, status, due_date);
+
+CREATE TABLE IF NOT EXISTS cash_transactions (
+    id TEXT PRIMARY KEY,
+    direction TEXT NOT NULL CHECK (direction IN ('receipt', 'payment')),
+    transaction_date TEXT NOT NULL,
+    amount TEXT NOT NULL,
+    currency TEXT NOT NULL CHECK (length(currency) = 3),
+    reference TEXT,
+    bank_account_label TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    CHECK (CAST(amount AS NUMERIC) > 0)
+);
+
+CREATE TABLE IF NOT EXISTS payment_allocations (
+    id TEXT PRIMARY KEY,
+    transaction_id TEXT NOT NULL REFERENCES cash_transactions(id),
+    financial_item_id TEXT NOT NULL REFERENCES financial_items(id),
+    amount TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    CHECK (CAST(amount AS NUMERIC) > 0)
+);
+CREATE INDEX IF NOT EXISTS idx_payment_alloc_item ON payment_allocations(financial_item_id);
+
+CREATE TABLE IF NOT EXISTS time_entries (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id),
+    professional_name TEXT NOT NULL,
+    work_date TEXT NOT NULL,
+    activity TEXT,
+    hours TEXT NOT NULL,
+    cost_rate TEXT NOT NULL,
+    currency TEXT NOT NULL CHECK (length(currency) = 3),
+    approval_status TEXT NOT NULL DEFAULT 'pending' CHECK (approval_status IN ('pending', 'approved', 'rejected')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    CHECK (CAST(hours AS NUMERIC) > 0),
+    CHECK (CAST(cost_rate AS NUMERIC) >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS project_costs (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id),
+    category TEXT NOT NULL,
+    description TEXT NOT NULL,
+    vendor_party_id TEXT REFERENCES parties(id),
+    amount TEXT NOT NULL,
+    currency TEXT NOT NULL CHECK (length(currency) = 3),
+    incurred_date TEXT,
+    approval_status TEXT NOT NULL DEFAULT 'pending' CHECK (approval_status IN ('pending', 'approved', 'rejected')),
+    source_document_id TEXT REFERENCES documents(id),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    CHECK (CAST(amount AS NUMERIC) >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS detraction_records (
+    id TEXT PRIMARY KEY,
+    document_id TEXT NOT NULL UNIQUE REFERENCES documents(id),
+    operation_code TEXT NOT NULL,
+    rule_reference TEXT,
+    rate TEXT NOT NULL,
+    base_amount TEXT NOT NULL,
+    expected_amount TEXT NOT NULL,
+    deposited_amount TEXT,
+    deposit_date TEXT,
+    constancia_number TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'deposited', 'review_required')),
+    reviewed_by TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS fee_receipt_details (
+    id TEXT PRIMARY KEY,
+    document_id TEXT NOT NULL UNIQUE REFERENCES documents(id),
+    gross_amount TEXT NOT NULL,
+    withholding_amount TEXT NOT NULL,
+    net_amount TEXT NOT NULL,
+    withholding_rule_reference TEXT,
+    reviewed_by TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS service_tax_assessments (
+    id TEXT PRIMARY KEY,
+    document_id TEXT NOT NULL UNIQUE REFERENCES documents(id),
+    classification TEXT NOT NULL CHECK (classification IN ('local_taxable', 'export_candidate', 'exempt', 'unaffected', 'pending_review')),
+    rationale TEXT NOT NULL,
+    evidence_reference TEXT,
+    status TEXT NOT NULL DEFAULT 'needs_review' CHECK (status IN ('needs_review', 'approved', 'rejected')),
+    reviewed_by TEXT,
+    reviewed_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+
 """
 
 
