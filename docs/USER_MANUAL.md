@@ -1,40 +1,43 @@
-# User manual (MVP workflow)
+# User manual (0.1.0 API prototype)
 
-This manual describes the intended workflow; screen names may change during implementation.
+This release has an API and interactive API explorer, not a finished graphical user interface. Open http://127.0.0.1:8000/docs after starting the server.
 
-## 1. Set up the company
+## 1. Set up parties
 
-Enter the legal company name, RUC, address, fiscal profile, reporting currency (PEN), and authorized users. Do not store SUNAT credentials in the company profile.
+Use `POST /parties` to register a client, supplier or professional. Enter the party type, legal/display name, RUC where applicable, country and contact details. Use synthetic data when testing.
 
 ## 2. Build the commercial pipeline
 
-Create a lead and qualify it into an opportunity. Record client, service line, project type, expected fee, currency, close probability, decision date, owner and next action. Add proposal version and scope. Keep probability evidence-based. A proposal is not an invoice and is not confirmed cash.
+Use `POST /opportunities` to create an opportunity. Record client, service line, expected fee, currency, probability, expected close date and next action.
 
-## 3. Convert to contract and project
+`GET /reports/pipeline` returns open pipeline grouped by currency. Weighted pipeline is fee × probability. It is not contracted revenue, an invoice or confirmed cash.
 
-When the authorized user confirms the award, mark the opportunity won and create the contract/project using a conversion action. Preserve the original opportunity ID as lineage and close its open forecast contribution. Define scope, fee structure, milestones, deliverables, schedule, project lead and team.
+## 3. Convert a won opportunity
 
-## 4. Register hours and costs
+Use `POST /opportunities/{id}/convert` after the authorized commercial decision. This creates a contract and project linked to the opportunity and changes its status to won. The opportunity then stops contributing to open pipeline. A repeated conversion is rejected.
 
-Record professional hours against a project, activity and date. Use approved internal cost rates for management reporting. Register subconsultants, purchase commitments, expense claims and reimbursable items with source evidence.
+The current endpoint is a minimal foundation: contract changes, milestones, deliverables, timesheets, consultants and project costs are planned but not yet fully implemented.
 
-## 5. Import documents
+## 4. Register documents
 
-Preferred order:
-1. Import the original electronic XML file when supplied.
-2. If unavailable, attach the PDF and review extracted fields.
-3. If neither is available, enter the fields manually and attach supporting evidence where possible.
+Use `POST /documents/manual` for manual entry. The new document stays in `needs_review`. Duplicate issuer/document-type/series/number keys are rejected.
 
-Review issuer/receiver RUC, document type, series and number, issue/due date, currency, exchange rate, taxable bases, IGV, total, line items and project allocation. Resolve validation warnings. Approve only after checking against the source. Duplicate imports should be flagged, not silently inserted again.
+Use `POST /documents/parse-xml` to parse a supported basic UBL Invoice, CreditNote or DebitNote payload. It returns extracted candidate fields but does not persist or approve the document. Verify every field against the original XML.
 
-## 6. Manage receivables and payables
+Use `POST /documents/{id}/approve` to mark a manually registered document reviewed. In 0.1.0, the reviewer is a supplied name; authentication and digital-signature controls are not implemented.
 
-Assign due dates and payment terms. Record partial payments/collections as separate transactions and allocate them to one or more documents. The system should calculate open balances and ageing. A bank movement must not be mistaken for a second invoice.
+PDF extraction is not yet implemented. Manual entry is available as a fallback.
 
-## 7. Review tax and accounting proposals
+## 5. Configure tax rules
 
-Inspect the rule version, source reference, calculation basis and effective date. Correct classification when needed and send questions to the accountant. A draft accounting entry is not posted until authorized approval. BBOS does not submit tax returns in this MVP.
+Create a rule through `POST /tax/rules`. New rules are always draft and are not used in calculations. After an accountant has verified the official source, effective date and rule parameters, `POST /tax/rules/{id}/approve` records the reviewer and verification date.
 
-## 8. Review dashboards
+`GET /tax/rules/active?rule_type=igv&on_date=YYYY-MM-DD` lists approved rules effective on that date. This endpoint is configuration retrieval only; no tax calculation or automatic service classification is implemented yet.
 
-Distinguish pipeline (probabilistic), contracted backlog, issued receivables/payables and actual cash. Review project profitability with its assumptions and data completeness.
+## 6. Export
+
+`GET /export/json` returns a JSON snapshot of implemented tables. It is an interchange export, not a complete backup: original XML/PDF files and other future attachments must also be preserved.
+
+## 7. What is not in this release
+
+There is no finished dashboard/UI, PDF extraction, AP/AR payment allocation, bank reconciliation, full accounting journal/ledger, tax-return generation, CSV/JSON import, or AI agent runtime. See [Roadmap](ROADMAP.md).
