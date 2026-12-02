@@ -62,3 +62,19 @@ def test_failed_executive_prevents_false_ceo_synthesis(tmp_path):
     assert result["weekly_review"] is None
     assert "cmo" in result["failed_agents"]
     assert "ceo" not in provider.calls
+
+
+def test_failed_ceo_synthesis_is_not_reported_as_completed(tmp_path):
+    app = create_app(tmp_path / "agents-ceo-fail.sqlite3")
+    provider = FakeProvider(fail_agent="ceo")
+    app.state.model_provider = provider
+    client = TestClient(app)
+
+    response = client.post("/agent-workflows/weekly-company-review", json={
+        "question": "Revisión semanal", "data_cutoff": "2026-12-02"
+    })
+    assert response.status_code == 201
+    result = response.json()
+    assert result["status"] == "partial"
+    assert result["weekly_review"] is None
+    assert "ceo" in result["failed_agents"]
