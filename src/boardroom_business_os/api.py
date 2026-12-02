@@ -557,7 +557,7 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         tables = ("parties", "opportunities", "contracts", "projects", "milestones", "documents",
                   "financial_items", "cash_transactions", "payment_allocations", "time_entries",
                   "project_costs", "detraction_records", "fee_receipt_details",
-                  "service_tax_assessments", "tax_rules", "audit_events")
+                  "service_tax_assessments", "tax_rules", "tax_review_imports", "tax_review_import_items",\n                  "agent_runs", "agent_task_runs", "company_memory", "decisions", "action_items", "audit_events")
         return {
             "format": "bbos-json-export-v1",
             "exported_at": date.today().isoformat(),
@@ -1250,6 +1250,16 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=f"Faltan campos: {', '.join(missing)}")
         if package["jurisdiction"] != "PE":
             raise HTTPException(status_code=422, detail="Este importador solo acepta paquetes de Perú.")
+        if not str(package["package_id"]).startswith("BBOS-PE-TAX-"):
+            raise HTTPException(status_code=422, detail="package_id no corresponde a un paquete tributario BBOS de Perú.")
+        if str(package["schema_version"]) != "1.0.0":
+            raise HTTPException(status_code=422, detail="Versión de paquete no soportada.")
+        try:
+            tax_year = int(package["tax_year"])
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail="tax_year debe ser un año numérico.") from exc
+        if tax_year < 2000 or tax_year > 2100:
+            raise HTTPException(status_code=422, detail="tax_year fuera del rango permitido.")
         if not isinstance(package["rules"], list) or not package["rules"]:
             raise HTTPException(status_code=422, detail="rules debe ser una lista no vacía.")
         parameter_ids = []
@@ -1268,6 +1278,11 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
                 continue
             if decision not in allowed_decisions:
                 raise HTTPException(status_code=422, detail=f"{parameter_id}: decisión de contador inválida.")
+            source = item.get("source") or {}
+            if not source.get("url") and not review.get("replacement_source_url"):
+                raise HTTPException(status_code=422, detail=f"{parameter_id}: falta URL de fuente para revisar el parámetro.")
+            if decision in ("rejected", "needs_more_information") and not str(review.get("comments") or "").strip():
+                raise HTTPException(status_code=422, detail=f"{parameter_id}: agrega un comentario para rechazo o información pendiente.")
             reviewer = str(review.get("reviewer") or "").strip()
             review_date = str(review.get("review_date") or "").strip()
             if len(reviewer) < 2:
@@ -1310,7 +1325,7 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
                     package_json, reviewed_items, pending_items)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (import_id, str(package["package_id"]), str(package["schema_version"]),
-                 int(package["tax_year"]), payload.imported_by, status,
+                 tax_year, payload.imported_by, status,
                  json.dumps(package, ensure_ascii=False, sort_keys=True),
                  len(reviewed), pending_count),
             )
