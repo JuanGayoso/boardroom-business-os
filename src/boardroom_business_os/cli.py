@@ -35,14 +35,13 @@ def load_accountant_csv(file_path: Path, baseline_path: Path | None = None) -> d
     except json.JSONDecodeError as exc:
         raise SystemExit(f"El JSON base no es válido: {exc}") from exc
 
+    lines = csv_text.splitlines()
     try:
-        dialect = csv.Sniffer().sniff(csv_text[:4096], delimiters=",;\t")
+        dialect = csv.Sniffer().sniff(csv_text[:4096], delimiters=",;\\t")
+        reader = csv.DictReader(lines, dialect=dialect)
     except csv.Error:
-        delimiter = ";" if csv_text.splitlines()[0].count(";") > csv_text.splitlines()[0].count(",") else ","
-        dialect = csv.excel
-        dialect.delimiter = delimiter
-
-    reader = csv.DictReader(csv_text.splitlines(), dialect=dialect)
+        delimiter = ";" if lines[0].count(";") > lines[0].count(",") else ","
+        reader = csv.DictReader(lines, delimiter=delimiter)
     if not reader.fieldnames or "parameter_id" not in reader.fieldnames:
         raise SystemExit("El CSV debe contener la columna parameter_id; no cambies los encabezados.")
 
