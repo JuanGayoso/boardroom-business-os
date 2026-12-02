@@ -362,3 +362,12 @@ def test_exchange_rate_pending_is_not_returned_until_approved_and_date_matches(t
     assert found.json()[0]["rate"] == "3.75"
     before = client.get("/exchange-rates?from_currency=USD&to_currency=PEN&rate_type=accounting&on_date=2026-11-30")
     assert before.json() == []
+
+
+def test_local_dashboard_is_served_without_external_assets(tmp_path):
+    client = client_for(tmp_path)
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "BoardRoom Business OS" in response.text
+    assert "Ejecutar revisión semanal" in response.text
+    assert 'fetch("/' in response.text

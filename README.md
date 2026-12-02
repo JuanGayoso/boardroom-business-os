@@ -80,7 +80,7 @@ Specialists are invoked on demand and report to the relevant executive.
 
 ## Not production-ready
 
-There is no graphical executive cockpit, authenticated multi-user authorization, secure digital approval, automatic recurring scheduler, live FX feed, OCR for scanned PDFs, full SUNAT XML schema/signature verification, automatic tax calculator, complete PCGE chart for Icónica, bank reconciliation, complete automated source-to-journal posting or full backup/restore yet.
+There is now an initial local executive cockpit, but it is not a finished multi-user product. Authenticated multi-user authorization, secure digital approval, automatic recurring scheduler, live FX feed, OCR for scanned PDFs, full SUNAT XML schema/signature verification, automatic tax calculator, complete PCGE chart for Icónica, bank reconciliation and full automated source-to-journal posting remain on the roadmap.
 
 Current reviewer names are metadata, not verified identities. Keep API bound to localhost. Do not use the prototype for statutory filing, unattended payments or legal/tax decisions.
 
@@ -116,7 +116,7 @@ bbos init-db
 bbos serve
 ```
 
-Open http://127.0.0.1:8000/docs. Run tests using `pytest -q`.
+Open http://127.0.0.1:8000/ for the Spanish management cockpit or http://127.0.0.1:8000/docs for the technical API explorer. Run tests using `pytest -q`.
 
 To run executive reviews, set `BBOS_LLM_API_KEY` (or `OPENAI_API_KEY`) and `BBOS_LLM_MODEL` before `bbos serve`. See [Installation](docs/INSTALLATION.md).
 

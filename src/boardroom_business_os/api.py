@@ -14,6 +14,7 @@ from typing import Any, Literal
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
 from starlette.responses import FileResponse
@@ -424,6 +425,14 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         yield from connection_dependency(resolved_path)
 
     DB = Depends(db_dependency)
+
+    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+    def dashboard():
+        """Serve the Spanish local management cockpit."""
+        dashboard_file = Path(__file__).resolve().parent / "static" / "index.html"
+        if not dashboard_file.is_file():
+            raise HTTPException(status_code=404, detail="Consola web no instalada.")
+        return HTMLResponse(dashboard_file.read_text(encoding="utf-8"))
 
     @app.get("/health")
     def health(connection: sqlite3.Connection = DB):

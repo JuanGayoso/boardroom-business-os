@@ -42,7 +42,7 @@ bbos init-db
 bbos serve
 ```
 
-Open http://127.0.0.1:8000/docs for interactive API documentation. The default database is `data/boardroom.sqlite3`.
+Open http://127.0.0.1:8000/ for the Spanish local management cockpit, and http://127.0.0.1:8000/docs for technical API documentation. The default database is `data/boardroom.sqlite3`.
 
 ## Configure local storage
 
