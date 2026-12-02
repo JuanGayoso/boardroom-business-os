@@ -1,0 +1,164 @@
+"""SQLite persistence for the local-first MVP."""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from pathlib import Path
+from typing import Iterator
+
+SCHEMA = """
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS parties (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('client', 'supplier', 'professional', 'other')),
+    name TEXT NOT NULL,
+    tax_id TEXT,
+    country_code TEXT NOT NULL DEFAULT 'PE',
+    email TEXT,
+    phone TEXT,
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_parties_tax_id ON parties(tax_id);
+
+CREATE TABLE IF NOT EXISTS opportunities (
+    id TEXT PRIMARY KEY,
+    party_id TEXT NOT NULL REFERENCES parties(id),
+    name TEXT NOT NULL,
+    service_line TEXT,
+    fee_amount TEXT NOT NULL,
+    currency TEXT NOT NULL CHECK (length(currency) = 3),
+    probability TEXT NOT NULL,
+    expected_close_date TEXT,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'won', 'lost', 'withdrawn')),
+    next_action TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    CHECK (CAST(fee_amount AS NUMERIC) >= 0),
+    CHECK (CAST(probability AS NUMERIC) >= 0 AND CAST(probability AS NUMERIC) <= 1)
+);
+CREATE INDEX IF NOT EXISTS idx_opportunities_status ON opportunities(status);
+
+CREATE TABLE IF NOT EXISTS contracts (
+    id TEXT PRIMARY KEY,
+    opportunity_id TEXT NOT NULL UNIQUE REFERENCES opportunities(id),
+    party_id TEXT NOT NULL REFERENCES parties(id),
+    signed_amount TEXT NOT NULL,
+    currency TEXT NOT NULL CHECK (length(currency) = 3),
+    signed_date TEXT,
+    fee_model TEXT NOT NULL DEFAULT 'fixed',
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('draft', 'active', 'completed', 'terminated')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    CHECK (CAST(signed_amount AS NUMERIC) >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS projects (
+    id TEXT PRIMARY KEY,
+    contract_id TEXT NOT NULL UNIQUE REFERENCES contracts(id),
+    name TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned', 'active', 'on_hold', 'completed', 'cancelled')),
+    start_date TEXT,
+    end_date TEXT,
+    project_manager TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS milestones (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id),
+    name TEXT NOT NULL,
+    due_date TEXT,
+    fee_amount TEXT,
+    currency TEXT,
+    status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned', 'in_progress', 'accepted', 'billed', 'paid')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS documents (
+    id TEXT PRIMARY KEY,
+    issuer_tax_id TEXT NOT NULL,
+    receiver_tax_id TEXT,
+    document_type TEXT NOT NULL,
+    series TEXT NOT NULL,
+    number TEXT NOT NULL,
+    issue_date TEXT,
+    due_date TEXT,
+    currency TEXT NOT NULL CHECK (length(currency) = 3),
+    exchange_rate TEXT,
+    taxable_base TEXT,
+    igv_amount TEXT,
+    total_amount TEXT NOT NULL,
+    project_id TEXT REFERENCES projects(id),
+    import_state TEXT NOT NULL DEFAULT 'needs_review'
+        CHECK (import_state IN ('received', 'parsed', 'needs_review', 'approved', 'rejected', 'failed', 'duplicate')),
+    source_file_sha256 TEXT,
+    source_file_path TEXT,
+    parser_name TEXT,
+    parser_version TEXT,
+    reviewed_by TEXT,
+    reviewed_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    UNIQUE (issuer_tax_id, document_type, series, number),
+    CHECK (CAST(total_amount AS NUMERIC) >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS tax_rules (
+    id TEXT PRIMARY KEY,
+    rule_type TEXT NOT NULL CHECK (rule_type IN ('igv', 'export_service', 'detraction_spot', 'fourth_category_withholding', 'exchange_rate', 'other')),
+    operation_code TEXT,
+    rate TEXT,
+    threshold TEXT,
+    base_definition TEXT,
+    effective_from TEXT,
+    effective_to TEXT,
+    source_url TEXT,
+    verified_at TEXT,
+    status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'verified', 'approved', 'inactive')),
+    approved_by TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    CHECK (effective_to IS NULL OR effective_from IS NULL OR effective_to >= effective_from)
+);
+CREATE INDEX IF NOT EXISTS idx_tax_rules_type_dates ON tax_rules(rule_type, status, effective_from, effective_to);
+
+CREATE TABLE IF NOT EXISTS audit_events (
+    id TEXT PRIMARY KEY,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    detail_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_events(entity_type, entity_id);
+"""
+
+
+def database_path() -> Path:
+    """Resolve the configured local database path."""
+    return Path(os.environ.get("BBOS_DB_PATH", "data/boardroom.sqlite3")).expanduser()
+
+
+def connect(path: str | Path | None = None) -> sqlite3.Connection:
+    db_path = Path(path) if path is not None else database_path()
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(str(db_path), timeout=15)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute("PRAGMA journal_mode = WAL")
+    connection.execute("PRAGMA busy_timeout = 15000")
+    return connection
+
+
+def initialize(path: str | Path | None = None) -> None:
+    with connect(path) as connection:
+        connection.executescript(SCHEMA)
+        connection.commit()
+
+
+def connection_dependency(path: str | Path) -> Iterator[sqlite3.Connection]:
+    connection = connect(path)
+    try:
+        yield connection
+    finally:
+        connection.close()
