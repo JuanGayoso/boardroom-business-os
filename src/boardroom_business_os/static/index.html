@@ -66,9 +66,28 @@ main{padding:30px clamp(18px,3vw,44px) 60px;min-width:0;max-width:1600px;width:1
 <section id="panel-projects" class="panel"><div class="page-head"><div><div class="eyebrow">Entrega de servicios</div><h1>Cartera de proyectos.</h1><div class="subhead">Fee contratado, dedicación profesional y costos directos aprobados. El indicador de contribución es preliminar, no utilidad contable.</div></div><div class="actions"><button class="btn" id="reload-projects">Actualizar proyectos</button></div></div>
 <div class="card"><h2>Rentabilidad preliminar por proyecto</h2><div class="table-wrap" id="project-table"><div class="empty">Cargando...</div></div><div class="notice">No incluye indirectos, costos comprometidos no aprobados, reconocimiento contable de ingresos, impuestos ni costo a término.</div></div></section>
 
-<section id="panel-finance" class="panel"><div class="page-head"><div><div class="eyebrow">Control económico</div><h1>Tesorería y compromisos.</h1><div class="subhead">Separación entre cuentas abiertas, cartera comercial ponderada y movimientos efectivos de caja.</div></div><div class="actions"><button class="btn" id="reload-finance">Actualizar finanzas</button></div></div>
-<div class="grid two-col"><div class="card"><h2>Vista de flujo y compromisos</h2><div id="finance-cash" class="stack"><div class="empty">Cargando...</div></div></div><div class="card"><h2>Cuentas por cobrar</h2><div id="receivables" class="stack"><div class="empty">Cargando...</div></div></div><div class="card"><h2>Cuentas por pagar</h2><div id="payables" class="stack"><div class="empty">Cargando...</div></div></div><div class="card"><h2>Movimientos recientes</h2><div id="cash-transactions" class="stack"><div class="empty">Cargando...</div></div></div></div>
-<div class="notice">No se convierten USD y PEN en una suma combinada. Los tipos de cambio deben llevar fecha, fuente y finalidad. La conciliación bancaria automatizada continúa pendiente.</div></section>
+<section id="panel-finance" class="panel"><div class="page-head"><div><div class="eyebrow">Control económico</div><h1>Tesorería y conciliación.</h1><div class="subhead">Saldos por cobrar/pagar, movimientos de caja y conciliación asistida con estados de cuenta CSV.</div></div><div class="actions"><button class="btn" id="reload-finance">Actualizar finanzas</button></div></div>
+<div class="grid two-col">
+<div class="card"><h2>Vista de flujo y compromisos</h2><div id="finance-cash" class="stack"><div class="empty">Cargando...</div></div></div>
+<div class="card"><h2>Cuentas por cobrar</h2><div id="receivables" class="stack"><div class="empty">Cargando...</div></div></div>
+<div class="card"><h2>Cuentas por pagar</h2><div id="payables" class="stack"><div class="empty">Cargando...</div></div></div>
+<div class="card"><h2>Movimientos recientes</h2><div id="cash-transactions" class="stack"><div class="empty">Cargando...</div></div></div>
+<div class="card"><h2>Registrar cuenta bancaria</h2><form id="bank-account-form" class="form-grid">
+<div class="field"><label for="bank-name">Banco</label><input id="bank-name" required minlength="2" placeholder="Banco de Crédito"></div>
+<div class="field"><label for="bank-account-label">Nombre de cuenta</label><input id="bank-account-label" required minlength="2" placeholder="Cuenta operativa PEN"></div>
+<div class="field"><label for="bank-currency">Moneda</label><select id="bank-currency"><option>PEN</option><option>USD</option></select></div>
+<div class="field"><label for="bank-last4">Últimos 4 dígitos (opcional)</label><input id="bank-last4" minlength="4" maxlength="4" inputmode="numeric" placeholder="1234"></div>
+<div class="field full"><button class="btn primary" type="submit">Guardar cuenta</button></div></form></div>
+<div class="card"><h2>Importar estado de cuenta</h2><form id="bank-statement-form" class="stack">
+<div class="field"><label for="bank-account-selector">Cuenta bancaria</label><select id="bank-account-selector" required></select></div>
+<div class="field"><label for="bank-statement-file">Archivo CSV del banco</label><input id="bank-statement-file" type="file" accept=".csv,text/csv" required></div>
+<div class="field"><label for="bank-created-by">Importado por</label><input id="bank-created-by" value="Tesorería" required></div>
+<button class="btn primary" type="submit">Importar para conciliar</button></form>
+<div class="notice">CSV UTF-8; encabezados compatibles: fecha/date, descripción/description, importe/amount y opcionalmente moneda/currency y referencia/reference. Se conserva el archivo original.</div></div>
+<div class="card" style="grid-column:1/-1"><h2>Estados de cuenta importados</h2><div id="bank-statements-list" class="stack"><div class="empty">Cargando...</div></div></div>
+<div class="card" style="grid-column:1/-1"><h2>Detalle de conciliación</h2><div id="bank-reconciliation-detail" class="stack"><div class="empty">Selecciona un estado de cuenta para revisar sus movimientos.</div></div></div>
+</div>
+<div class="notice">El sistema sugiere coincidencias por signo, moneda, importe y fecha cercana. La conciliación siempre requiere confirmación humana; no crea un cobro/pago nuevo ni modifica el saldo de la cuenta por cobrar/pagar. No se convierten USD y PEN en una suma combinada.</div></section>
 
 <section id="panel-documents" class="panel"><div class="page-head"><div><div class="eyebrow">Comprobantes y evidencia</div><h1>Documentos por revisar.</h1><div class="subhead">Importa XML UBL o PDF original. La extracción prepara candidatos; la revisión y aprobación siguen siendo humanas.</div></div><div class="actions"><button class="btn" id="reload-documents">Actualizar documentos</button></div></div>
 <div class="grid two-col"><div class="card"><h2>Importar XML o PDF</h2><form id="document-form" class="stack"><div class="field"><label for="document-file">Archivo original</label><input id="document-file" type="file" accept=".xml,.pdf,application/pdf,text/xml,application/xml" required></div><div class="field"><label for="document-created-by">Registrado por</label><input id="document-created-by" value="Administrador" required></div><button class="btn primary" type="submit">Importar para revisión</button></form><div class="notice">PDF escaneado requiere ingreso manual; aún no hay OCR para imágenes. Ninguna extracción se autoaprueba.</div></div>
@@ -77,7 +96,7 @@ main{padding:30px clamp(18px,3vw,44px) 60px;min-width:0;max-width:1600px;width:1
 <div class="footer">BoardRoom Business OS · Prototipo local · Agentes consultivos y de solo lectura. Reglas tributarias inactivas hasta revisión contable y aprobación separada.</div>
 </main></div><div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
-const $=id=>document.getElementById(id),state={agents:[],runs:[]};
+const $=id=>document.getElementById(id),state={agents:[],runs:[],currentBankStatementId:null};
 function toast(message,error=false){const e=$("toast");e.textContent=message;e.className="toast"+(error?" error":"");e.style.display="block";clearTimeout(window.__toastTimer);window.__toastTimer=setTimeout(()=>e.style.display="none",4200)}
 async function api(path,options={}){const headers=new Headers(options.headers||{});if(options.body&&!(options.body instanceof FormData))headers.set("Content-Type","application/json");const r=await fetch(path,{...options,headers});const raw=await r.text();let data=null;try{data=raw?JSON.parse(raw):null}catch{data=raw}if(!r.ok){const d=data&&data.detail?data.detail:raw;throw new Error(typeof d==="string"?d:JSON.stringify(d))}return data}
 function node(tag,cls,txt){const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined&&txt!==null)n.textContent=String(txt);return n}
@@ -97,6 +116,53 @@ function renderCashTransactions(rows){clear("cash-transactions");if(!rows.length
 function renderActivities(rows){clear("crm-activities");if(!rows.length){empty("crm-activities","No hay actividad registrada.");return}rows.slice(0,8).forEach(x=>addRow($("crm-activities"),x.summary,x.activity_type+" · "+x.occurred_at+" · "+x.owner,x.next_action||""))}
 function renderOpportunities(rows){clear("opportunity-table");$("opportunity-table").append(table(["Oportunidad","Cliente ID","Honorarios","Probabilidad","Siguiente acción"],rows.map(x=>[x.name,x.party_id,money(x.fee_amount,x.currency),Math.round(Number(x.probability)*100)+"%",x.next_action||"—"])))}
 function renderAgents(agents){clear("agent-list");const specialists=agents.filter(x=>x.type==="specialist"),executives=agents.filter(x=>x.type==="executive");[...executives,...specialists].forEach(a=>addRow($("agent-list"),a.name||a.id,a.mission||a.reports_to,a.type==="executive"?"Dirección":"Especialista",a.type));const sel=$("specialist-id");sel.replaceChildren();specialists.forEach(a=>{const o=node("option","",a.name||a.id);o.value=a.id;sel.append(o)});if(!specialists.length)sel.append(node("option","","Sin especialistas configurados"))}
+async function loadBankData(){
+  const [accountsResult,statementsResult]=await Promise.allSettled([api("/bank-accounts"),api("/bank-statements")]);
+  const accounts=accountsResult.status==="fulfilled"?accountsResult.value:[];
+  const statements=statementsResult.status==="fulfilled"?statementsResult.value:[];
+  const select=$("bank-account-selector");if(select){select.replaceChildren();accounts.forEach(a=>{const o=node("option","",a.bank_name+" · "+a.account_label+" · "+a.currency);o.value=a.id;select.append(o)});if(!accounts.length)select.append(node("option","","Primero registra una cuenta bancaria"));}
+  clear("bank-accounts-list");if(!accounts.length)empty("bank-accounts-list","No hay cuentas registradas.");else accounts.forEach(a=>addRow($("bank-accounts-list"),a.bank_name+" · "+a.account_label,a.currency+(a.account_last4?" · •••• "+a.account_last4:""),"Activa","Cuenta"));
+  clear("bank-statements-list");if(!statements.length)empty("bank-statements-list","Aún no hay estados de cuenta importados.");else statements.forEach(s=>{const b=node("button","btn",s.original_filename+" · "+s.statement_date_from+" a "+s.statement_date_to+" · "+s.line_count+" líneas");b.style.textAlign="left";b.style.width="100%";b.addEventListener("click",()=>openBankStatement(s.id));const r=node("div","rowline");r.append(b,node("span","pill",s.bank_name+" · "+s.account_currency));$("bank-statements-list").append(r);});
+}
+async function openBankStatement(id){
+  state.currentBankStatementId=id;
+  try{
+    const data=await api("/bank-statements/"+encodeURIComponent(id)+"/reconciliation");
+    clear("bank-reconciliation-detail");
+    const heading=node("div","rowline");heading.append(node("strong","",data.statement.original_filename+" · "+data.summary.reconciled+"/"+data.summary.total+" conciliados"),node("span","pill "+(data.summary.pending?"warn":"good"),data.summary.pending+" pendientes"));$("bank-reconciliation-detail").append(heading);
+    if(!data.lines.length){empty("bank-reconciliation-detail","No hay líneas en este estado de cuenta.");return;}
+    data.lines.forEach(line=>{
+      const wrap=node("div","card");wrap.style.marginTop="8px";
+      addRow(wrap,line.transaction_date+" · "+line.description,line.reference||"Sin referencia",money(Math.abs(Number(line.signed_amount)),line.currency),line.reconciliation_status);
+      const actions=node("div","actions");actions.style.marginTop="8px";
+      if(line.reconciliation_status==="pending"){
+        const matchBtn=node("button","btn","Buscar coincidencias");matchBtn.addEventListener("click",()=>loadBankCandidates(line.id,wrap));actions.append(matchBtn);
+      } else if(line.cash_transaction_id) {
+        wrap.append(node("small","muted","Conciliado por "+line.matched_by+" · caja "+line.cash_transaction_id));
+      }
+      wrap.append(actions);$("bank-reconciliation-detail").append(wrap);
+    });
+  }catch(e){toast(e.message,true);}
+}
+async function loadBankCandidates(lineId,container){
+  try{
+    const candidates=await api("/bank-statement-lines/"+encodeURIComponent(lineId)+"/candidates");
+    const old=container.querySelector(".candidate-list");if(old)old.remove();
+    const list=node("div","candidate-list");list.style.marginTop="10px";
+    if(!candidates.length)list.append(node("div","empty","No hay coincidencias exactas por importe/moneda/signo dentro de ±7 días."));
+    candidates.forEach(candidate=>{
+      const row=node("div","rowline");const left=node("div");left.append(node("strong","",candidate.direction==="receipt"?"Cobro registrado":"Pago registrado"));left.append(node("small","",candidate.transaction_date+" · "+(candidate.reference||"Sin referencia")));
+      const right=node("div","actions");right.append(node("span","amount",money(candidate.amount,candidate.currency)));
+      const confirm=node("button","btn primary","Conciliar");confirm.addEventListener("click",async()=>{
+        confirm.disabled=true;
+        try{await api("/bank-statement-lines/"+encodeURIComponent(lineId)+"/match",{method:"POST",body:JSON.stringify({cash_transaction_id:candidate.id,matched_by:$("bank-created-by").value.trim()||"Tesorería",match_note:"Coincidencia confirmada desde la consola local."})});toast("Movimiento conciliado.");await openBankStatement(state.currentBankStatementId);await loadBankData();}
+        catch(e){toast(e.message,true);confirm.disabled=false;}
+      });
+      right.append(confirm);row.append(left,right);list.append(row);
+    });
+    container.append(list);
+  }catch(e){toast(e.message,true);}
+}
 async function loadDocuments(){const [ir,dr]=await Promise.allSettled([api("/document-imports"),api("/documents")]),imports=ir.status==="fulfilled"?ir.value:[],docs=dr.status==="fulfilled"?dr.value:[];clear("import-queue");if(!imports.length)empty("import-queue","No hay archivos en la cola.");else imports.slice(0,10).forEach(x=>addRow($("import-queue"),x.original_filename,x.source_kind+" · "+x.created_at,x.import_state));clear("document-list");$("document-list").append(table(["Emisor","Tipo / número","Fecha","Moneda","Total","Estado"],docs.map(x=>[x.issuer_tax_id,x.document_type+" "+x.series+"-"+x.number,x.issue_date||"—",x.currency,money(x.total_amount,x.currency),x.import_state])))}
 async function loadBase(){
 const requests=["/health","/opportunities?status=open","/reports/pipeline","/reports/project-profitability","/documents?import_state=needs_review","/action-items","/agent-runs?limit=8","/reports/cash-forecast","/agents","/financial-items?direction=receivable","/financial-items?direction=payable","/cash-transactions","/crm/activities"];
@@ -105,13 +171,17 @@ $("connection-label").textContent=v(0)?"API local conectado":"API con incidencia
 const opps=v(1)||[],pipe=v(2)||[],projects=v(3)||[],docs=v(4)||[],actions=v(5)||[],runs=v(6)||[],cash=v(7)||[],agents=v(8)||[];
 state.agents=agents;state.runs=runs;
 $("kpi-opps").textContent=opps.length;$("kpi-projects").textContent=projects.length;$("kpi-docs").textContent=docs.length;$("kpi-actions").textContent=actions.filter(x=>!["done","rejected","cancelled"].includes(x.status)).length;
-renderPipeline("overview-pipeline",pipe);renderPipeline("crm-pipeline",pipe);renderRuns("overview-runs",runs);renderRuns("leadership-runs",runs);renderProjects("overview-projects",projects);renderProjectTable(projects);renderCash("overview-cash",cash);renderCash("finance-cash",cash);renderOpportunities(opps);renderFinancialItems("receivables",v(9)||[]);renderFinancialItems("payables",v(10)||[]);renderCashTransactions(v(11)||[]);renderActivities(v(12)||[]);renderAgents(agents);await loadDocuments()}
+renderPipeline("overview-pipeline",pipe);renderPipeline("crm-pipeline",pipe);renderRuns("overview-runs",runs);renderRuns("leadership-runs",runs);renderProjects("overview-projects",projects);renderProjectTable(projects);renderCash("overview-cash",cash);renderCash("finance-cash",cash);renderOpportunities(opps);renderFinancialItems("receivables",v(9)||[]);renderFinancialItems("payables",v(10)||[]);renderCashTransactions(v(11)||[]);renderActivities(v(12)||[]);renderAgents(agents);await loadDocuments();await loadBankData()}
 async function openRun(id){try{const run=await api("/agent-runs/"+encodeURIComponent(id)),result=run.result||{};let out="EJECUCIÓN "+run.workflow_key+" · "+run.status+"\nCorte: "+run.data_cutoff+"\n\n";if(result.weekly_review)out+="CEO / CHIEF OF STAFF\n"+result.weekly_review+"\n\n";for(const [agent,report] of Object.entries(result.executive_reviews||{}))out+=agent.toUpperCase()+"\n"+report+"\n\n";$("latest-report").textContent=out;showPanel("leadership")}catch(e){toast(e.message,true)}}
 async function runWeekly(){const buttons=[$("run-review"),$("run-review-top")];buttons.forEach(b=>b.disabled=true);$("latest-report").textContent="Los seis agentes funcionales están analizando en paralelo; el CEO sintetiza después…";showPanel("leadership");try{const r=await api("/agent-workflows/weekly-company-review",{method:"POST",body:JSON.stringify({question:"Prepara la revisión ejecutiva de Icónica: resultados, caja, pipeline, proyectos, capacidad, riesgos, decisiones y oportunidades de mejora. Señala los datos faltantes y prioriza acciones medibles."})});let out="REVISIÓN "+r.status+" · Corte "+r.data_cutoff+"\n\n";if(r.weekly_review)out+="CEO / CHIEF OF STAFF\n"+r.weekly_review+"\n\n";for(const [id,text] of Object.entries(r.executive_reviews||{}))out+=id.toUpperCase()+"\n"+text+"\n\n";if(r.failed_agents?.length)out+="AGENTES CON ERROR: "+r.failed_agents.join(", ");$("latest-report").textContent=out;toast(r.status==="completed"?"Revisión ejecutiva terminada.":"Revisión parcial: revisar agentes con error.",r.status!=="completed");await loadBase()}catch(e){$("latest-report").textContent="No se pudo ejecutar la revisión: "+e.message;toast(e.message,true)}finally{buttons.forEach(b=>b.disabled=false)}}
 $("run-review").addEventListener("click",runWeekly);$("run-review-top").addEventListener("click",runWeekly);
 $("refresh-all").addEventListener("click",()=>loadBase().then(()=>toast("Datos actualizados.")).catch(e=>toast(e.message,true)));
 ["refresh-agents","reload-crm","reload-projects","reload-finance"].forEach(id=>$(id).addEventListener("click",()=>loadBase().then(()=>toast("Datos actualizados."))));
 $("reload-documents").addEventListener("click",()=>loadDocuments().then(()=>toast("Documentos actualizados.")));
+
+$("bank-account-form").addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget;const button=form.querySelector("button[type=submit]");button.disabled=true;try{await api("/bank-accounts",{method:"POST",body:JSON.stringify({bank_name:$("bank-name").value.trim(),account_label:$("bank-account-label").value.trim(),currency:$("bank-currency").value,account_last4:$("bank-last4").value.trim()||null})});form.reset();$("bank-currency").value="PEN";toast("Cuenta bancaria registrada.");await loadBankData();}catch(err){toast(err.message,true);}finally{button.disabled=false;}});
+$("bank-statement-form").addEventListener("submit",async e=>{e.preventDefault();const accountId=$("bank-account-selector").value,file=$("bank-statement-file").files[0];if(!accountId||!file){toast("Selecciona una cuenta y un archivo CSV.",true);return;}const button=e.currentTarget.querySelector("button[type=submit]");button.disabled=true;const form=new FormData();form.append("file",file);try{const result=await api("/bank-statements/import-csv?bank_account_id="+encodeURIComponent(accountId)+"&created_by="+encodeURIComponent($("bank-created-by").value.trim()||"Tesorería"),{method:"POST",body:form});$("bank-statement-file").value="";toast("Estado de cuenta importado: "+result.line_count+" líneas.");await loadBankData();await openBankStatement(result.id);}catch(err){toast(err.message,true);}finally{button.disabled=false;}});
+
 $("specialist-form").addEventListener("submit",async e=>{e.preventDefault();const id=$("specialist-id").value,q=$("specialist-question").value.trim();try{const r=await api("/agents/"+encodeURIComponent(id)+"/consult",{method:"POST",body:JSON.stringify({question:q})});$("latest-report").textContent=(r.agent_name||id)+" · "+r.status+"\n\n"+(r.output||r.error||"Sin resultado");showPanel("leadership")}catch(err){toast(err.message,true)}});
 $("opportunity-form").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector("button[type=submit]");b.disabled=true;try{const p=await api("/parties",{method:"POST",body:JSON.stringify({kind:"client",name:$("client-name").value.trim(),tax_id:$("client-ruc").value.trim()||null,country_code:"PE"})});await api("/opportunities",{method:"POST",body:JSON.stringify({party_id:p.id,name:$("opp-name").value.trim(),service_line:$("service-line").value.trim()||null,fee_amount:$("opp-amount").value,currency:$("opp-currency").value,probability:String(Number($("opp-probability").value)/100),next_action:$("opp-next").value.trim()||null})});f.reset();$("opp-currency").value="PEN";$("opp-probability").value="30";toast("Oportunidad guardada.");await loadBase()}catch(err){toast(err.message,true)}finally{b.disabled=false}});
 $("document-form").addEventListener("submit",async e=>{e.preventDefault();const file=$("document-file").files[0];if(!file)return;const data=new FormData();data.append("file",file);data.append("created_by",$("document-created-by").value.trim()||"Administrador");try{const r=await api("/document-imports",{method:"POST",body:data});$("document-file").value="";toast("Archivo importado: "+r.import_state);await loadDocuments()}catch(err){toast(err.message,true)}});
