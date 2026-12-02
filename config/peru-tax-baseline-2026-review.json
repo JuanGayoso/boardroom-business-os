@@ -100,23 +100,23 @@
       "effective_to": null,
       "operation_amount_threshold": 700,
       "threshold_currency": "PEN",
-      "application_condition": "En principio, operación superior a S/ 700, gravada con IGV y dentro de la definición de Otros servicios empresariales. Revisar excepciones y sujeto obligado; no aplicar por etiqueta comercial solamente.",
-      "applicability": "Candidato principal para servicios profesionales de arquitectura/ingeniería y asesoría técnica CIIU 7421, cuando los hechos y el alcance contractual encajen en el numeral 5 del Anexo III. Confirmación del contador requerida.",
+      "application_condition": "En general, servicios del Anexo III con importe de operación mayor a S/ 700, sujeto a exclusiones. No aplicar solo por etiqueta comercial. Revisar usuario no domiciliado, exportación de servicios, tipo de comprobante, IGV y otras excepciones.",
+      "applicability": "Candidato principal para servicios profesionales de arquitectura/ingeniería y asesoría técnica CIIU 7421, si el objeto real del servicio encaja en el numeral 5 del Anexo III. Confirmar también si el usuario/cliente es no domiciliado: SUNAT contempla supuestos exceptuados del SPOT; validar la regla exacta y los demás requisitos del caso.",
       "source": {
         "publisher": "SUNAT",
         "title": "Apéndices del Sistema de Detracciones, Anexo III, numeral 5 y actualización de porcentajes",
         "url": "https://orientacion.sunat.gob.pe/apendices-del-sistema-de-detracciones",
-        "supplementary_url": "https://emprender.sunat.gob.pe/principales-impuestos/impuesto-general-las-ventas-igv/sistema-detracciones-igv",
+        "supplementary_url": "https://orientacion.sunat.gob.pe/3142-03-en-la-prestacion-de-servicios-empresas",
         "legal_reference": "R.S. 183-2004/SUNAT, Anexo III, numeral 5; R.S. 071-2018/SUNAT desde 01-04-2018.",
         "checked_on": "2026-12-02",
-        "evidence_note": "La página SUNAT incluye expresamente actividades de arquitectura e ingeniería CIIU 7421 y muestra el 12% desde 01-04-2018. El umbral general para servicios del Anexo III es operación mayor a S/ 700, sujeto a excepciones."
+        "evidence_note": "El Anexo III numeral 5 incluye expresamente actividades de arquitectura e ingeniería CIIU Rev. 3 7421; la tabla de modificaciones de la R.S. 071-2018/SUNAT fija 12% desde 01-04-2018. La página de prestación de servicios indica importe mayor a S/ 700 para Anexo III y las exclusiones deben verificarse por operación."
       },
       "status": "proposed_for_accountant_review",
       "accountant_review": {
         "decision": "pending",
         "corrected_value": null,
         "corrected_applicability": "",
-        "comments": "",
+        "comments": "Verificar si los contratos/servicios de Icónica se encuentran efectivamente en CIIU 7421, y revisar la excepción cuando el usuario sea no domiciliado y cualquier requisito de exportación.",
         "reviewer": "",
         "review_date": "",
         "replacement_source_url": ""
