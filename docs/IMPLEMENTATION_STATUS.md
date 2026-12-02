@@ -55,7 +55,7 @@
 - Full official PCGE account catalogue and Icónica account mapping must be reviewed/imported. Journal entry posting is manual; no automatic source-event posting.
 - Foreign-currency journal lines require explicit PEN debit/credit and retain original amount/rate metadata; no automatic FX valuation/difference calculation.
 - Bank accounts, statement import/reconciliation, automatic AP/AR generation from documents and credit/debit note settlement logic.
-- Full JSON/CSV business-data import, tested full database+vault backup/restore, installer and Odoo/M365 connectors.
+- Full JSON/CSV business-data import, GUI installer and Odoo/M365 connectors.
 
 ## F. Production readiness
 
