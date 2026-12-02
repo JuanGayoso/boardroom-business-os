@@ -61,6 +61,33 @@ bbos init-db
 bbos serve
 ```
 
+
+## Configure the multi-agent model provider
+
+The API and CRM can run without a model key. To run the weekly executive review, configure an OpenAI-compatible Chat Completions provider.
+
+Windows PowerShell:
+```powershell
+$env:BBOS_LLM_API_KEY = "YOUR_API_KEY"
+$env:BBOS_LLM_MODEL = "YOUR_ENABLED_MODEL_ID"
+# Optional for a compatible alternative endpoint:
+# $env:BBOS_LLM_BASE_URL = "https://your-provider.example/v1"
+bbos serve
+```
+
+macOS/Linux:
+```bash
+export BBOS_LLM_API_KEY="YOUR_API_KEY"
+export BBOS_LLM_MODEL="YOUR_ENABLED_MODEL_ID"
+# Optional:
+# export BBOS_LLM_BASE_URL="https://your-provider.example/v1"
+bbos serve
+```
+
+Do not paste a key into source code, repository files, prompts, screenshots or issue comments. These environment variables are session-scoped examples; use a secure local secret manager for persistent deployment. The current workflow sends curated business summaries and approved company memory to the configured model provider. Review provider privacy/data-retention terms before using real company information.
+
+After starting the API, inspect `GET /agents` and launch `POST /agent-workflows/weekly-company-review` from the local OpenAPI explorer. Without provider settings, the route responds with HTTP 503 and explains which setting is missing. No sample/fake AI output is substituted.
+
 ## Run tests
 
 ```bash
