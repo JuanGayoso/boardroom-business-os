@@ -11,10 +11,12 @@ class FakeProvider:
 
     def __init__(self, fail_agent=None):
         self.calls = []
+        self.prompts = []
         self.fail_agent = fail_agent
 
     async def complete(self, *, agent_id, system_prompt, user_prompt):
         self.calls.append(agent_id)
+        self.prompts.append((agent_id, user_prompt))
         if agent_id == self.fail_agent:
             raise RuntimeError("synthetic failure")
         return f"Informe de prueba de {agent_id}"
@@ -78,3 +80,37 @@ def test_failed_ceo_synthesis_is_not_reported_as_completed(tmp_path):
     assert result["status"] == "partial"
     assert result["weekly_review"] is None
     assert "ceo" in result["failed_agents"]
+
+
+def test_only_approved_company_memory_is_sent_to_agents(tmp_path):
+    app = create_app(tmp_path / "agents-memory.sqlite3")
+    provider = FakeProvider()
+    app.state.model_provider = provider
+    client = TestClient(app)
+
+    pending = client.post("/company-memory", json={
+        "scope": "company",
+        "memory_key": "pending-secret-context",
+        "content": "Este dato todavía no debe entrar al contexto del agente.",
+        "source_reference": "internal-test",
+        "created_by": "Owner"
+    }).json()
+    approved = client.post("/company-memory", json={
+        "scope": "company",
+        "memory_key": "approved-company-fact",
+        "content": "Icónica desarrolla proyectos de arquitectura y consultoría.",
+        "source_reference": "company-profile",
+        "created_by": "Owner"
+    }).json()
+    review = client.post(f"/company-memory/{approved['id']}/review", json={
+        "reviewer": "Owner", "decision": "approved"
+    })
+    assert review.status_code == 200
+
+    run = client.post("/agent-workflows/weekly-company-review", json={
+        "question": "Revisión de contexto", "data_cutoff": "2026-12-02"
+    })
+    assert run.status_code == 201
+    combined_prompts = "\n".join(prompt for _, prompt in provider.prompts)
+    assert "Icónica desarrolla proyectos de arquitectura y consultoría." in combined_prompts
+    assert "Este dato todavía no debe entrar al contexto del agente." not in combined_prompts
