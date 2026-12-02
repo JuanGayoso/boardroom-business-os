@@ -8,7 +8,7 @@ import sqlite3
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Query
@@ -257,6 +257,13 @@ class ActionCreate(BaseModel):
 class ActionStatusUpdate(BaseModel):
     reviewer: str = Field(min_length=2, max_length=120)
     status: Literal["in_progress", "done", "rejected", "cancelled"]
+
+
+
+
+class TaxReviewPackageImport(BaseModel):
+    imported_by: str = Field(min_length=2, max_length=120)
+    package: dict[str, Any]
 
 
 def create_app(db_path: str | Path | None = None) -> FastAPI:
@@ -1230,6 +1237,145 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
             _audit(connection, payload.reviewer, "action.status_changed", "action_item", action_id,
                    {"from": action["status"], "to": payload.status})
         return dict(connection.execute("SELECT * FROM action_items WHERE id = ?", (action_id,)).fetchone())
+
+
+
+    @app.post("/tax-review/import", status_code=201)
+    def import_accountant_tax_review(payload: TaxReviewPackageImport,
+                                     connection: sqlite3.Connection = DB):
+        package = payload.package
+        required_package_fields = ("package_id", "schema_version", "jurisdiction", "tax_year", "rules")
+        missing = [field for field in required_package_fields if field not in package]
+        if missing:
+            raise HTTPException(status_code=422, detail=f"Faltan campos: {', '.join(missing)}")
+        if package["jurisdiction"] != "PE":
+            raise HTTPException(status_code=422, detail="Este importador solo acepta paquetes de Perú.")
+        if not isinstance(package["rules"], list) or not package["rules"]:
+            raise HTTPException(status_code=422, detail="rules debe ser una lista no vacía.")
+        parameter_ids = []
+        reviewed = []
+        pending_count = 0
+        allowed_decisions = {"approved", "approved_with_changes", "rejected", "needs_more_information"}
+        for index, item in enumerate(package["rules"]):
+            if not isinstance(item, dict) or not item.get("parameter_id"):
+                raise HTTPException(status_code=422, detail=f"Regla {index + 1}: falta parameter_id.")
+            parameter_id = item["parameter_id"]
+            parameter_ids.append(parameter_id)
+            review = item.get("accountant_review") or {}
+            decision = review.get("decision", "pending")
+            if decision in ("pending", None, ""):
+                pending_count += 1
+                continue
+            if decision not in allowed_decisions:
+                raise HTTPException(status_code=422, detail=f"{parameter_id}: decisión de contador inválida.")
+            reviewer = str(review.get("reviewer") or "").strip()
+            review_date = str(review.get("review_date") or "").strip()
+            if len(reviewer) < 2:
+                raise HTTPException(status_code=422, detail=f"{parameter_id}: falta el nombre del contador.")
+            try:
+                date.fromisoformat(review_date)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=f"{parameter_id}: review_date debe usar YYYY-MM-DD.") from exc
+            corrected_value = review.get("corrected_value")
+            corrected_applicability = str(review.get("corrected_applicability") or "")
+            if decision == "approved_with_changes" and corrected_value is None and not corrected_applicability.strip():
+                raise HTTPException(status_code=422, detail=f"{parameter_id}: approved_with_changes requiere valor o condición corregida.")
+            if "proposed_value" not in item:
+                raise HTTPException(status_code=422, detail=f"{parameter_id}: falta proposed_value original.")
+            reviewed.append({
+                "parameter_id": parameter_id,
+                "decision": decision,
+                "proposed_value": item["proposed_value"],
+                "corrected_value": corrected_value,
+                "corrected_applicability": corrected_applicability,
+                "comments": str(review.get("comments") or ""),
+                "reviewer": reviewer,
+                "review_date": review_date,
+                "replacement_source_url": str(review.get("replacement_source_url") or ""),
+                "item_json": item,
+            })
+        if len(set(parameter_ids)) != len(parameter_ids):
+            raise HTTPException(status_code=422, detail="El paquete contiene parameter_id duplicados.")
+        if not reviewed:
+            raise HTTPException(status_code=422, detail="No hay reglas con revisión efectiva del contador para importar.")
+        has_attention = any(x["decision"] in ("rejected", "needs_more_information") for x in reviewed)
+        status = "requires_attention" if has_attention else (
+            "accountant_review_recorded" if pending_count == 0 else "partial_review"
+        )
+        import_id = _id()
+        with connection:
+            connection.execute(
+                """INSERT INTO tax_review_imports
+                   (id, package_id, schema_version, tax_year, imported_by, status,
+                    package_json, reviewed_items, pending_items)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (import_id, str(package["package_id"]), str(package["schema_version"]),
+                 int(package["tax_year"]), payload.imported_by, status,
+                 json.dumps(package, ensure_ascii=False, sort_keys=True),
+                 len(reviewed), pending_count),
+            )
+            for item in reviewed:
+                connection.execute(
+                    """INSERT INTO tax_review_import_items
+                       (id, import_id, parameter_id, decision, proposed_value_json,
+                        corrected_value_json, corrected_applicability, comments, reviewer,
+                        review_date, replacement_source_url, item_json)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (_id(), import_id, item["parameter_id"], item["decision"],
+                     json.dumps(item["proposed_value"], ensure_ascii=False),
+                     json.dumps(item["corrected_value"], ensure_ascii=False) if item["corrected_value"] is not None else None,
+                     item["corrected_applicability"], item["comments"], item["reviewer"],
+                     item["review_date"], item["replacement_source_url"],
+                     json.dumps(item["item_json"], ensure_ascii=False, sort_keys=True)),
+                )
+            _audit(connection, payload.imported_by, "tax_review_package.imported",
+                   "tax_review_import", import_id,
+                   {"package_id": package["package_id"], "reviewed_items": len(reviewed),
+                    "pending_items": pending_count, "status": status,
+                    "tax_rules_activated": False})
+        return {
+            "import_id": import_id,
+            "package_id": package["package_id"],
+            "status": status,
+            "reviewed_items": len(reviewed),
+            "pending_items": pending_count,
+            "rules_activated": False,
+            "message": "Comentarios y aprobación del contador registrados. La importación no activa ninguna regla tributaria."
+        }
+
+    @app.get("/tax-review/imports")
+    def list_tax_review_imports(limit: int = Query(default=20, ge=1, le=100),
+                                connection: sqlite3.Connection = DB):
+        rows = connection.execute(
+            """SELECT id, package_id, schema_version, tax_year, imported_by, status,
+               reviewed_items, pending_items, created_at
+               FROM tax_review_imports ORDER BY created_at DESC LIMIT ?""",
+            (limit,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    @app.get("/tax-review/imports/{import_id}")
+    def get_tax_review_import(import_id: str, connection: sqlite3.Connection = DB):
+        imported = connection.execute(
+            "SELECT * FROM tax_review_imports WHERE id = ?", (import_id,)
+        ).fetchone()
+        if not imported:
+            raise HTTPException(status_code=404, detail="Importación del contador no encontrada.")
+        result = dict(imported)
+        result["package"] = json.loads(result.pop("package_json"))
+        items = connection.execute(
+            "SELECT * FROM tax_review_import_items WHERE import_id = ? ORDER BY parameter_id",
+            (import_id,),
+        ).fetchall()
+        result["items"] = []
+        for row in items:
+            item = dict(row)
+            item["proposed_value"] = json.loads(item.pop("proposed_value_json"))
+            item["corrected_value"] = json.loads(item.pop("corrected_value_json")) if item["corrected_value_json"] else None
+            item["original_reviewed_item"] = json.loads(item.pop("item_json"))
+            result["items"].append(item)
+        result["rules_activated"] = False
+        return result
 
 
 
