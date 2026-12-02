@@ -114,3 +114,37 @@ def test_only_approved_company_memory_is_sent_to_agents(tmp_path):
     combined_prompts = "\n".join(prompt for _, prompt in provider.prompts)
     assert "Icónica desarrolla proyectos de arquitectura y consultoría." in combined_prompts
     assert "Este dato todavía no debe entrar al contexto del agente." not in combined_prompts
+
+
+def test_on_demand_specialist_consultation_is_scoped_and_audited(tmp_path):
+    app = create_app(tmp_path / "specialist.sqlite3")
+    provider = FakeProvider()
+    app.state.model_provider = provider
+    client = TestClient(app)
+
+    response = client.post("/agents/proposal-fee-estimator/consult", json={
+        "question": "Evalúa qué información hace falta para estructurar honorarios de una propuesta.",
+        "data_cutoff": "2026-12-02"
+    })
+    assert response.status_code == 201
+    result = response.json()
+    assert result["agent_id"] == "proposal-fee-estimator"
+    assert result["status"] == "completed"
+    assert result["read_only"] is True
+    assert result["reports_to"] == "cmo"
+    assert provider.calls == ["proposal-fee-estimator"]
+
+    detail = client.get(f"/agent-runs/{result['run_id']}").json()
+    assert detail["status"] == "completed"
+    assert len(detail["tasks"]) == 1
+    assert detail["tasks"][0]["agent_id"] == "proposal-fee-estimator"
+
+
+def test_specialist_endpoint_rejects_executive_agent(tmp_path):
+    app = create_app(tmp_path / "specialist-reject.sqlite3")
+    app.state.model_provider = FakeProvider()
+    client = TestClient(app)
+    response = client.post("/agents/cfo/consult", json={
+        "question": "Ejecuta la revisión financiera."
+    })
+    assert response.status_code == 400
