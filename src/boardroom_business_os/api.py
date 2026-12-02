@@ -343,6 +343,52 @@ class FXRateReview(BaseModel):
     decision: Literal["approved", "rejected"]
 
 
+
+
+class AccountCreate(BaseModel):
+    code: str = Field(min_length=2, max_length=20)
+    name: str = Field(min_length=2, max_length=200)
+    account_class: str = Field(min_length=1, max_length=20)
+    parent_code: str | None = None
+    description: str | None = None
+    pcge_version: str = "PCGE_Modificado_2019"
+    is_postable: bool = True
+
+
+class JournalLineInput(BaseModel):
+    account_code: str = Field(min_length=2, max_length=20)
+    description: str | None = None
+    debit_pen: str = "0"
+    credit_pen: str = "0"
+    original_currency: str = Field(default="PEN", min_length=3, max_length=3)
+    original_amount: str | None = None
+    exchange_rate: str | None = None
+    party_id: str | None = None
+    project_id: str | None = None
+
+
+class JournalEntryCreate(BaseModel):
+    entry_date: str
+    description: str = Field(min_length=3, max_length=500)
+    reference: str | None = None
+    created_by: str = Field(min_length=2, max_length=120)
+    source_type: str | None = None
+    source_id: str | None = None
+    lines: list[JournalLineInput] = Field(min_length=2)
+
+
+class JournalReview(BaseModel):
+    reviewer: str = Field(min_length=2, max_length=120)
+
+
+class JournalApproval(BaseModel):
+    approver: str = Field(min_length=2, max_length=120)
+
+
+class JournalPost(BaseModel):
+    poster: str = Field(min_length=2, max_length=120)
+
+
 def create_app(db_path: str | Path | None = None) -> FastAPI:
     resolved_path = Path(db_path) if db_path is not None else database_path()
     initialize(resolved_path)
@@ -1923,6 +1969,344 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
             (from_currency.upper(), to_currency.upper(), rate_type, on_date),
         ).fetchall()
         return [dict(row) for row in rows]
+
+
+
+    @app.post("/accounts", status_code=201)
+    def create_account(payload: AccountCreate, connection: sqlite3.Connection = DB):
+        if payload.parent_code and not connection.execute(
+            "SELECT 1 FROM accounts WHERE code = ?", (payload.parent_code,)
+        ).fetchone():
+            raise HTTPException(status_code=404, detail="Cuenta padre no encontrada.")
+        account_id = _id()
+        try:
+            with connection:
+                connection.execute(
+                    """INSERT INTO accounts
+                       (id, code, name, account_class, parent_code, description,
+                        pcge_version, is_postable)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (account_id, payload.code, payload.name, payload.account_class,
+                     payload.parent_code, payload.description, payload.pcge_version,
+                     1 if payload.is_postable else 0),
+                )
+                _audit(connection, "local-user", "account.created", "account", account_id,
+                       {"code": payload.code, "pcge_version": payload.pcge_version})
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="El código de cuenta ya existe o la cuenta padre es inválida.") from exc
+        return dict(connection.execute("SELECT * FROM accounts WHERE id = ?", (account_id,)).fetchone())
+
+    @app.get("/accounts")
+    def list_accounts(account_class: str | None = None, active: bool = True,
+                      connection: sqlite3.Connection = DB):
+        clauses, params = ["active = ?"], [1 if active else 0]
+        if account_class:
+            clauses.append("account_class = ?")
+            params.append(account_class)
+        rows = connection.execute(
+            "SELECT * FROM accounts WHERE " + " AND ".join(clauses) + " ORDER BY code",
+            params,
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    @app.post("/journal-entries", status_code=201)
+    def create_journal_entry(payload: JournalEntryCreate,
+                             connection: sqlite3.Connection = DB):
+        try:
+            date.fromisoformat(payload.entry_date)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="entry_date debe usar YYYY-MM-DD.") from exc
+        prepared = []
+        total_debit = Decimal("0")
+        total_credit = Decimal("0")
+        for index, line in enumerate(payload.lines, start=1):
+            debit = _decimal(line.debit_pen, f"lines[{index}].debit_pen", minimum=Decimal("0"))
+            credit = _decimal(line.credit_pen, f"lines[{index}].credit_pen", minimum=Decimal("0"))
+            if (debit > 0) == (credit > 0):
+                raise HTTPException(status_code=422, detail=f"Línea {index}: debe tener débito o crédito, no ambos ni ninguno.")
+            account = connection.execute(
+                "SELECT * FROM accounts WHERE code = ? AND active = 1", (line.account_code,)
+            ).fetchone()
+            if not account:
+                raise HTTPException(status_code=404, detail=f"Línea {index}: cuenta contable no encontrada o inactiva.")
+            if not account["is_postable"]:
+                raise HTTPException(status_code=422, detail=f"Línea {index}: la cuenta no admite movimientos.")
+            if line.party_id and not connection.execute(
+                "SELECT 1 FROM parties WHERE id = ?", (line.party_id,)
+            ).fetchone():
+                raise HTTPException(status_code=404, detail=f"Línea {index}: tercero no encontrado.")
+            if line.project_id and not connection.execute(
+                "SELECT 1 FROM projects WHERE id = ?", (line.project_id,)
+            ).fetchone():
+                raise HTTPException(status_code=404, detail=f"Línea {index}: proyecto no encontrado.")
+            original_amount = None
+            exchange_rate = None
+            if line.original_amount is not None:
+                original_amount = str(_decimal(line.original_amount, f"lines[{index}].original_amount", minimum=Decimal("0")))
+            if line.exchange_rate is not None:
+                exchange_rate = str(_decimal(line.exchange_rate, f"lines[{index}].exchange_rate", minimum=Decimal("0.00000001")))
+            if line.original_currency.upper() != "PEN" and (original_amount is None or exchange_rate is None):
+                raise HTTPException(status_code=422, detail=f"Línea {index}: moneda extranjera requiere importe original y tipo de cambio documentado.")
+            prepared.append((account["id"], line.description, str(debit), str(credit),
+                             line.original_currency.upper(), original_amount, exchange_rate,
+                             line.party_id, line.project_id))
+            total_debit += debit
+            total_credit += credit
+        if total_debit <= 0 or total_credit <= 0 or total_debit != total_credit:
+            raise HTTPException(status_code=422, detail=f"Asiento descuadrado: débitos {total_debit} y créditos {total_credit} deben ser iguales y mayores que cero.")
+        entry_id = _id()
+        try:
+            with connection:
+                connection.execute(
+                    """INSERT INTO journal_entries
+                       (id, entry_date, description, reference, created_by, source_type, source_id)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (entry_id, payload.entry_date, payload.description, payload.reference,
+                     payload.created_by, payload.source_type, payload.source_id),
+                )
+                for line_number, values in enumerate(prepared, start=1):
+                    connection.execute(
+                        """INSERT INTO journal_lines
+                           (id, journal_entry_id, line_number, account_id, description,
+                            debit_pen, credit_pen, original_currency, original_amount,
+                            exchange_rate, party_id, project_id)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (_id(), entry_id, line_number, *values),
+                    )
+                _audit(connection, payload.created_by, "journal.drafted", "journal_entry", entry_id,
+                       {"debit_total_pen": str(total_debit), "credit_total_pen": str(total_credit)})
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="No se pudo crear el asiento; revisa las referencias.") from exc
+        return get_journal_entry(entry_id, connection)
+
+    def get_journal_entry(entry_id: str, connection: sqlite3.Connection):
+        entry = connection.execute("SELECT * FROM journal_entries WHERE id = ?", (entry_id,)).fetchone()
+        if not entry:
+            raise HTTPException(status_code=404, detail="Asiento no encontrado.")
+        result = dict(entry)
+        result["lines"] = [dict(row) for row in connection.execute(
+            """SELECT jl.*, a.code AS account_code, a.name AS account_name
+               FROM journal_lines jl JOIN accounts a ON a.id = jl.account_id
+               WHERE jl.journal_entry_id = ? ORDER BY jl.line_number""",
+            (entry_id,),
+        ).fetchall()]
+        result["debit_total_pen"] = str(sum((Decimal(x["debit_pen"]) for x in result["lines"]), Decimal("0")))
+        result["credit_total_pen"] = str(sum((Decimal(x["credit_pen"]) for x in result["lines"]), Decimal("0")))
+        return result
+
+    @app.get("/journal-entries/{entry_id}")
+    def read_journal_entry(entry_id: str, connection: sqlite3.Connection = DB):
+        return get_journal_entry(entry_id, connection)
+
+    @app.get("/journal-entries")
+    def list_journal_entries(status: str | None = None, connection: sqlite3.Connection = DB):
+        if status:
+            rows = connection.execute(
+                "SELECT * FROM journal_entries WHERE status = ? ORDER BY entry_date DESC, created_at DESC",
+                (status,),
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                "SELECT * FROM journal_entries ORDER BY entry_date DESC, created_at DESC"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    @app.post("/journal-entries/{entry_id}/review")
+    def review_journal_entry(entry_id: str, payload: JournalReview,
+                             connection: sqlite3.Connection = DB):
+        entry = connection.execute("SELECT * FROM journal_entries WHERE id = ?", (entry_id,)).fetchone()
+        if not entry:
+            raise HTTPException(status_code=404, detail="Asiento no encontrado.")
+        if entry["status"] != "draft":
+            raise HTTPException(status_code=409, detail="Solo se revisan asientos en borrador.")
+        with connection:
+            connection.execute(
+                """UPDATE journal_entries SET status = 'reviewed', reviewed_by = ?,
+                   reviewed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?""",
+                (payload.reviewer, entry_id),
+            )
+            _audit(connection, payload.reviewer, "journal.reviewed", "journal_entry", entry_id)
+        return get_journal_entry(entry_id, connection)
+
+    @app.post("/journal-entries/{entry_id}/approve")
+    def approve_journal_entry(entry_id: str, payload: JournalApproval,
+                              connection: sqlite3.Connection = DB):
+        entry = connection.execute("SELECT * FROM journal_entries WHERE id = ?", (entry_id,)).fetchone()
+        if not entry:
+            raise HTTPException(status_code=404, detail="Asiento no encontrado.")
+        if entry["status"] != "reviewed":
+            raise HTTPException(status_code=409, detail="Solo se aprueban asientos revisados.")
+        if entry["reviewed_by"] == payload.approver:
+            raise HTTPException(status_code=409, detail="El aprobador debe ser distinto del revisor.")
+        with connection:
+            connection.execute(
+                """UPDATE journal_entries SET status = 'approved', approved_by = ?,
+                   approved_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?""",
+                (payload.approver, entry_id),
+            )
+            _audit(connection, payload.approver, "journal.approved", "journal_entry", entry_id)
+        return get_journal_entry(entry_id, connection)
+
+    @app.post("/journal-entries/{entry_id}/post")
+    def post_journal_entry(entry_id: str, payload: JournalPost,
+                           connection: sqlite3.Connection = DB):
+        entry = connection.execute("SELECT * FROM journal_entries WHERE id = ?", (entry_id,)).fetchone()
+        if not entry:
+            raise HTTPException(status_code=404, detail="Asiento no encontrado.")
+        if entry["status"] != "approved":
+            raise HTTPException(status_code=409, detail="Solo se contabilizan asientos aprobados.")
+        if payload.poster in (entry["reviewed_by"], entry["approved_by"]):
+            raise HTTPException(status_code=409, detail="La contabilización requiere una persona distinta del revisor y aprobador.")
+        with connection:
+            next_number = connection.execute(
+                "SELECT COALESCE(MAX(entry_number), 0) + 1 AS next_number FROM journal_entries"
+            ).fetchone()["next_number"]
+            connection.execute(
+                """UPDATE journal_entries SET status = 'posted', posted_by = ?, posted_at = ?,
+                   entry_number = ? WHERE id = ?""",
+                (payload.poster, datetime.now(timezone.utc).isoformat(), next_number, entry_id),
+            )
+            if entry["reversal_of"]:
+                connection.execute(
+                    "UPDATE journal_entries SET status = 'reversed' WHERE id = ?",
+                    (entry["reversal_of"],),
+                )
+            _audit(connection, payload.poster, "journal.posted", "journal_entry", entry_id,
+                   {"entry_number": next_number})
+        return get_journal_entry(entry_id, connection)
+
+    @app.post("/journal-entries/{entry_id}/reverse", status_code=201)
+    def reverse_journal_entry(entry_id: str, payload: JournalEntryCreate,
+                              connection: sqlite3.Connection = DB):
+        original = connection.execute("SELECT * FROM journal_entries WHERE id = ?", (entry_id,)).fetchone()
+        if not original:
+            raise HTTPException(status_code=404, detail="Asiento original no encontrado.")
+        if original["status"] != "posted":
+            raise HTTPException(status_code=409, detail="Solo se revierten asientos contabilizados.")
+        if connection.execute("SELECT 1 FROM journal_entries WHERE reversal_of = ?", (entry_id,)).fetchone():
+            raise HTTPException(status_code=409, detail="El asiento ya tiene un asiento de reversión.")
+        # Validate the reversal through the same balanced-entry path, with inverse debit/credit lines.
+        reversed_lines = []
+        for line in connection.execute(
+            "SELECT jl.*, a.code AS account_code FROM journal_lines jl JOIN accounts a ON a.id = jl.account_id WHERE journal_entry_id = ? ORDER BY line_number",
+            (entry_id,),
+        ).fetchall():
+            reversed_lines.append({
+                "account_code": line["account_code"],
+                "description": line["description"],
+                "debit_pen": line["credit_pen"],
+                "credit_pen": line["debit_pen"],
+                "original_currency": line["original_currency"],
+                "original_amount": line["original_amount"],
+                "exchange_rate": line["exchange_rate"],
+                "party_id": line["party_id"],
+                "project_id": line["project_id"],
+            })
+        reversal_payload = payload.model_copy(update={"lines": reversed_lines})
+        created = create_journal_entry(reversal_payload, connection)
+        reversal_id = created["id"]
+        with connection:
+            connection.execute("UPDATE journal_entries SET reversal_of = ? WHERE id = ?",
+                               (entry_id, reversal_id))
+            _audit(connection, payload.created_by, "journal.reversal_drafted", "journal_entry",
+                   reversal_id, {"reverses": entry_id})
+        return get_journal_entry(reversal_id, connection)
+
+    @app.get("/reports/trial-balance")
+    def trial_balance(on_date: str = Query(default_factory=lambda: date.today().isoformat()),
+                      connection: sqlite3.Connection = DB):
+        try:
+            date.fromisoformat(on_date)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="on_date debe usar YYYY-MM-DD.") from exc
+        rows = connection.execute(
+            """SELECT a.code, a.name, a.account_class,
+                      SUM(CAST(jl.debit_pen AS NUMERIC)) AS debit_total,
+                      SUM(CAST(jl.credit_pen AS NUMERIC)) AS credit_total
+               FROM journal_lines jl
+               JOIN journal_entries je ON je.id = jl.journal_entry_id
+               JOIN accounts a ON a.id = jl.account_id
+               WHERE je.status IN ('posted','reversed') AND je.entry_date <= ?
+               GROUP BY a.id, a.code, a.name, a.account_class
+               ORDER BY a.code""",
+            (on_date,),
+        ).fetchall()
+        result = []
+        total_debit = Decimal("0")
+        total_credit = Decimal("0")
+        for row in rows:
+            debit = Decimal(str(row["debit_total"] or 0))
+            credit = Decimal(str(row["credit_total"] or 0))
+            net = debit - credit
+            total_debit += debit
+            total_credit += credit
+            result.append({
+                "account_code": row["code"], "account_name": row["name"],
+                "account_class": row["account_class"],
+                "debit_total_pen": str(debit), "credit_total_pen": str(credit),
+                "net_debit_pen": str(max(net, Decimal("0"))),
+                "net_credit_pen": str(max(-net, Decimal("0"))),
+            })
+        return {
+            "as_of": on_date, "currency": "PEN", "accounts": result,
+            "total_debit_pen": str(total_debit), "total_credit_pen": str(total_credit),
+            "balanced": total_debit == total_credit,
+        }
+
+    @app.get("/reports/general-ledger/{account_code}")
+    def general_ledger(account_code: str, from_date: str | None = None,
+                       to_date: str | None = None,
+                       connection: sqlite3.Connection = DB):
+        account = connection.execute("SELECT * FROM accounts WHERE code = ?", (account_code,)).fetchone()
+        if not account:
+            raise HTTPException(status_code=404, detail="Cuenta contable no encontrada.")
+        try:
+            if from_date:
+                date.fromisoformat(from_date)
+            if to_date:
+                date.fromisoformat(to_date)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="Fechas deben usar YYYY-MM-DD.") from exc
+        if from_date and to_date and from_date > to_date:
+            raise HTTPException(status_code=422, detail="from_date no puede ser posterior a to_date.")
+        opening = connection.execute(
+            """SELECT COALESCE(SUM(CAST(jl.debit_pen AS NUMERIC) - CAST(jl.credit_pen AS NUMERIC)), 0)
+               FROM journal_lines jl JOIN journal_entries je ON je.id = jl.journal_entry_id
+               WHERE jl.account_id = ? AND je.status IN ('posted','reversed') AND (? IS NULL OR je.entry_date < ?)""",
+            (account["id"], from_date, from_date),
+        ).fetchone()[0]
+        clauses = ["jl.account_id = ?", "je.status IN ('posted','reversed')"]
+        params = [account["id"]]
+        if from_date:
+            clauses.append("je.entry_date >= ?")
+            params.append(from_date)
+        if to_date:
+            clauses.append("je.entry_date <= ?")
+            params.append(to_date)
+        rows = connection.execute(
+            """SELECT je.entry_number, je.entry_date, je.description AS entry_description,
+                      jl.description AS line_description, jl.debit_pen, jl.credit_pen, jl.project_id
+               FROM journal_lines jl JOIN journal_entries je ON je.id = jl.journal_entry_id
+               WHERE """ + " AND ".join(clauses) + " ORDER BY je.entry_date, je.entry_number, jl.line_number",
+            params,
+        ).fetchall()
+        balance = Decimal(str(opening or 0))
+        result = []
+        for row in rows:
+            balance += Decimal(row["debit_pen"]) - Decimal(row["credit_pen"])
+            result.append({
+                **dict(row),
+                "running_net_debit_pen": str(balance),
+                "running_net_credit_pen": str(max(-balance, Decimal("0"))),
+            })
+        return {
+            "account": {"code": account["code"], "name": account["name"], "class": account["account_class"]},
+            "period": {"from": from_date, "to": to_date},
+            "opening_net_debit_pen": str(opening or 0),
+            "movements": result,
+            "closing_net_debit_pen": str(max(balance, Decimal("0"))),
+            "closing_net_credit_pen": str(max(-balance, Decimal("0"))),
+        }
 
 
 
