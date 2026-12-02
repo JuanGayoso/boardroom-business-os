@@ -1,0 +1,48 @@
+{
+  "$schema": "../schemas/tax-rule.schema.json",
+  "metadata": {
+    "jurisdiction": "PE",
+    "status": "illustrative_template_not_for_calculation",
+    "warning": "No rates, thresholds or classifications are activated in this example. Verify current official law and obtain accountant approval."
+  },
+  "rules": [
+    {
+      "id": "igv-default-placeholder",
+      "rule_type": "igv",
+      "operation_code": "REVIEW_REQUIRED",
+      "rate": null,
+      "base_definition": null,
+      "effective_from": null,
+      "effective_to": null,
+      "source": null,
+      "verified_at": null,
+      "approved_by": null,
+      "status": "draft"
+    },
+    {
+      "id": "spot-service-placeholder",
+      "rule_type": "detraction_spot",
+      "operation_code": "REVIEW_REQUIRED",
+      "rate": null,
+      "threshold": null,
+      "effective_from": null,
+      "effective_to": null,
+      "source": null,
+      "verified_at": null,
+      "approved_by": null,
+      "status": "draft"
+    },
+    {
+      "id": "fourth-category-withholding-placeholder",
+      "rule_type": "fourth_category_withholding",
+      "rate": null,
+      "threshold": null,
+      "effective_from": null,
+      "effective_to": null,
+      "source": null,
+      "verified_at": null,
+      "approved_by": null,
+      "status": "draft"
+    }
+  ]
+}
