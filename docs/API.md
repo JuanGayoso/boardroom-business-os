@@ -82,6 +82,17 @@ Upload accepts up to 15 MB per file. XML parsing is basic and review-required; i
 | GET | `/reports/trial-balance` | Posted-entry trial balance in PEN |
 | GET | `/export/json` | Export implemented records as interchange JSON snapshot |
 
+## Backup and restore
+
+Backup and restore are local CLI operations (not API endpoints):
+
+```bash
+bbos backup ./backups/bbos.zip
+bbos restore ./backups/bbos.zip --target-dir ./restore/bbos
+```
+
+Restore verifies paths, file hashes, SQLite integrity and foreign keys, and writes to a separate directory.
+
 The account chart is configurable and is not preloaded with invented Icónica mappings. Journal debit/credit PEN values must balance. Foreign-currency lines retain original amount and exchange rate as evidence; the user/accountant supplies the PEN book amounts. Posted entries cannot be edited; corrections must use reversal entries. The current reviewer/poster names are not authenticated identities.
 
 ## Multi-agent operating system
