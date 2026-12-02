@@ -1,97 +1,85 @@
-# Architecture
+# Architecture — Agent OS core and business data substrate
 
-## 1. Design
+## 1. Product architecture
 
-Start as a modular monolith with explicit boundaries. Do not introduce distributed services before the MVP demonstrates a need.
-
-```text
-Desktop / Local Web UI
-        |
-Application services / use cases
-        |
-Domain modules
-  |-- Organization & access
-  |-- CRM & proposals
-  |-- Contracts & projects
-  |-- Documents & extraction
-  |-- Billing & treasury
-  |-- Tax configuration
-  |-- Accounting support
-  |-- Management reporting
-  |-- Agent governance
-        |
-Repositories / transaction boundary
-        |
-SQLite database + local document vault
-        |
-JSON / CSV interchange + backup archive
-```
-
-### Suggested implementation stack
-
-Initial implementation recommendation:
-- Python 3.12+
-- FastAPI for a local API
-- SQLAlchemy 2.x and Alembic migrations
-- SQLite in WAL mode for local single-workstation use
-- Pydantic for validation and JSON schemas
-- Jinja/HTMX or a lightweight web frontend; keep UI choice replaceable
-- pytest for automated tests
-
-This is a proposal, not a claim that those dependencies or application modules are already implemented.
-
-## 2. Persistence
-
-SQLite stores structured records and metadata. Original XML/PDF files live in a managed local document directory; the database stores a relative path, SHA-256 checksum, MIME type, byte size and import metadata. Do not store only extracted text while discarding the source.
-
-Use foreign keys, explicit transactions, UTC timestamps and stable UUID identifiers. Store monetary values as integer minor units or fixed-precision decimal strings; never use binary floating point for money. Store currency code on every monetary amount. Keep source currency amount and exchange-rate evidence alongside PEN accounting amount where relevant.
-
-## 3. Module boundaries
-
-Each module exposes application use cases and does not reach directly into another module's tables except through documented repository interfaces. The first iteration can share one SQLite database while preserving domain boundaries.
-
-## 4. Document ingestion pipeline
+BBOS is organized around the Agent Operating System. The business-data layer is a set of authoritative records and typed tools used by agents and humans.
 
 ```text
-Upload / manual capture
-        |
-File validation + checksum
-        |
-Import queue (received)
-        |
-Parser selected by document profile
-   | XML parser | PDF-assisted extraction | manual form
-        |
-Normalized draft + extraction evidence
-        |
-Validation (identity, totals, currency, references, duplicate check)
-        |
-Human review (approve / reject / correct)
-        |
-Posted business document
-        |
-Optional draft accounting proposal
-        |
-Human approval before journal posting
+              OWNER / MANAGEMENT COCKPIT
+                         |
+              AGENT ORCHESTRATION LAYER
+     CEO / CFO / COO / CMO / PMO / CLO / CTO
+           + on-demand specialist agents
+                         |
+        workflows / skills / procedures / memory
+           decisions / action register / audit
+                         |
+        permissioned read models and commands
+                         |
+       BUSINESS DATA & TOOLS (system of record)
+ CRM | Proposals | Contracts | Projects | Finance
+ Docs | Treasury | Tax | Accounting | Reporting
+                         |
+         SQLite + document vault + connectors
 ```
 
-Import states: received, parsing, parsed, needs_review, approved, rejected, failed, duplicate. Retain original file and parser/version metadata. A PDF extraction is never considered approved merely because the OCR confidence is high.
+The ERP/CRM is not the user-facing purpose of the whole product. It is one data source and toolset within the larger virtual organization.
 
-## 5. Forecast lifecycle and double-count protection
+## 2. Technical shape
 
-An opportunity forecast, signed contract backlog, invoice receivable and cash receipt are different facts. Link them with lineage IDs and explicit conversion events. When an opportunity becomes won, remove it from open opportunity-weighted pipeline and create/activate contract backlog. When a billing milestone is invoiced, move the corresponding expected billing into receivables; when collected, move the balance into cash actuals. Reports may show each stage in separate columns but must not sum all stages as additive income.
+Start as a modular monolith with explicit boundaries. Use a workflow runner for agent coordination before introducing distributed services.
 
-## 6. Agent runtime boundary
+Suggested stack:
+- Python 3.12+.
+- FastAPI local API and management endpoints.
+- Pydantic typed inputs/outputs.
+- SQLite for local single-workstation persistence.
+- Async model-provider adapter (OpenAI-compatible endpoint initially).
+- pytest; later add linting, type checks and dependency/security scans.
+- A lightweight Spanish web cockpit, selected and implemented after core workflow tests.
 
-Business domain services own validation and writes. Agents consume curated read models through role-scoped tools. In phase 1 all agents are read-only. Any future mutation requires:
-- a typed command validated by domain services,
-- user identity and authority,
-- explicit approval for financial/tax/accounting impact,
-- idempotency key,
-- audit event and reversible correction path.
+Do not commit provider keys. Model provider, base URL, model, temperature and timeout are environment/configuration values.
 
-Agent outputs must identify their data cutoff, sources, assumptions, confidence and unresolved questions. Never put secrets, full bank credentials or unnecessary personal data into agent memory.
+## 3. Layers and ownership
 
-## 7. Backups and portability
+### Agent Operating System
+Agent registry, executive charters, specialist definitions, skills, procedures, workflows, dependency graph, model provider, curated context, shared/project memory, decision/action registers, approvals, evaluations and audit.
 
-A backup must include a consistent SQLite snapshot and document vault, plus a manifest containing app/schema version, creation time, file hashes and counts. Restore into a new directory first, verify integrity and only then replace the active data directory. JSON export is for interchange, not a substitute for a consistent full backup.
+### Business domain services
+Organization, CRM, proposals, contracts, project delivery, documents, billing, treasury, tax/accounting support and reporting. Business services own validation and authoritative writes.
+
+### Read models and tools
+Agents initially access curated read-only summaries. A later command tool may draft operational changes; financial/tax/accounting and external actions require permission and an authenticated human approval.
+
+### Persistence
+SQLite structured records plus a local document vault. Original XML/PDF bytes must be preserved with hash, MIME type and parser/version metadata. JSON/CSV are interchange formats; full backups include both database and vault.
+
+## 4. Multi-agent execution
+
+A workflow contains a trigger, owner, input contract, data cutoff, task graph, agent roles, dependencies, parallel groups, output schema, approval gates, retries and evaluation cases.
+
+A typical weekly review:
+1. Snapshot authorized business data once.
+2. Run independent executive analyses (CFO, CMO, PMO, COO, CLO, CTO) in parallel.
+3. Persist each individual task output and status.
+4. If required tasks fail, mark the run partial/failed and do not present CEO synthesis as complete.
+5. Run CEO synthesis only after its dependency tasks complete.
+6. Return a decision brief plus proposed actions; never execute those actions automatically.
+
+The first model adapter has no direct database write tools. Prompt content from documents/web/email is untrusted evidence and cannot override permissions.
+
+## 5. Memory and evidence
+
+System-of-record facts, approved company profile, project memory, decision log and temporary working memory are different stores. Every memory item needs owner/scope, source reference, confidence, timestamps, status and expiry/review date. Agents must not convert guesses into company facts.
+
+## 6. Business-data lifecycle and double counting
+
+Opportunity forecast, signed contract, billing milestone, issued receivable/payable and cash movement are separate lifecycle states linked by conversion lineage. Reports must not add amounts from all stages as if they were independent revenue. Preserve source currency, currency code, rate, rate date/source/type and PEN book value; never add PEN and USD together without conversion.
+
+## 7. Document ingestion
+
+Upload/manual capture → file validation/hash → import queue → parser (SUNAT XML/PDF text/manual) → normalized draft and extraction evidence → validation/deduplication → human review → approved document → optional draft journal/receivable/payable. OCR confidence never substitutes for human review. Reject unsafe XML and external entities.
+
+## 8. Security and operations
+
+The current prototype binds to localhost and has no authenticated user system. Do not expose it to a LAN/public internet. Before production: authentication, role-based data access, separate agent tool scopes, protected approvals, encrypted backup, tested restore, migration controls, audit retention and incident procedures.
