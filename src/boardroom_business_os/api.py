@@ -116,6 +116,93 @@ class TaxRuleApproval(BaseModel):
     verified_at: str
 
 
+class FinancialItemCreate(BaseModel):
+    direction: Literal["receivable", "payable"]
+    party_id: str
+    document_id: str | None = None
+    project_id: str | None = None
+    description: str = Field(min_length=2, max_length=300)
+    amount: str
+    currency: str = Field(min_length=3, max_length=3)
+    due_date: str | None = None
+
+
+class CashAllocationInput(BaseModel):
+    financial_item_id: str
+    amount: str
+
+
+class CashTransactionCreate(BaseModel):
+    direction: Literal["receipt", "payment"]
+    transaction_date: str
+    amount: str
+    currency: str = Field(min_length=3, max_length=3)
+    reference: str | None = None
+    bank_account_label: str | None = None
+    allocations: list[CashAllocationInput] = Field(default_factory=list)
+
+
+class MilestoneCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    due_date: str | None = None
+    fee_amount: str | None = None
+    currency: str | None = None
+
+
+class TimeEntryCreate(BaseModel):
+    professional_name: str = Field(min_length=2, max_length=120)
+    work_date: str
+    activity: str | None = None
+    hours: str
+    cost_rate: str
+    currency: str = Field(min_length=3, max_length=3)
+
+
+class ProjectCostCreate(BaseModel):
+    category: str = Field(min_length=2, max_length=100)
+    description: str = Field(min_length=2, max_length=300)
+    vendor_party_id: str | None = None
+    amount: str
+    currency: str = Field(min_length=3, max_length=3)
+    incurred_date: str | None = None
+    source_document_id: str | None = None
+
+
+class DetractionCreate(BaseModel):
+    operation_code: str = Field(min_length=1, max_length=80)
+    rule_reference: str | None = None
+    rate: str
+    base_amount: str
+    expected_amount: str
+
+
+class DetractionDeposit(BaseModel):
+    deposited_amount: str
+    deposit_date: str
+    constancia_number: str = Field(min_length=1, max_length=100)
+    reviewer: str = Field(min_length=2, max_length=120)
+
+
+class FeeReceiptDetailsCreate(BaseModel):
+    gross_amount: str
+    withholding_amount: str
+    net_amount: str
+    withholding_rule_reference: str | None = None
+    reviewer: str = Field(min_length=2, max_length=120)
+
+
+class ServiceTaxAssessmentCreate(BaseModel):
+    classification: Literal["local_taxable", "export_candidate", "exempt",
+                             "unaffected", "pending_review"]
+    rationale: str = Field(min_length=10)
+    evidence_reference: str | None = None
+
+
+class ServiceTaxAssessmentReview(BaseModel):
+    reviewer: str = Field(min_length=2, max_length=120)
+    decision: Literal["approved", "rejected"]
+
+
 def create_app(db_path: str | Path | None = None) -> FastAPI:
     resolved_path = Path(db_path) if db_path is not None else database_path()
     initialize(resolved_path)
@@ -402,8 +489,10 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
 
     @app.get("/export/json")
     def export_json(connection: sqlite3.Connection = DB):
-        tables = ("parties", "opportunities", "contracts", "projects", "milestones",
-                  "documents", "tax_rules", "audit_events")
+        tables = ("parties", "opportunities", "contracts", "projects", "milestones", "documents",
+                  "financial_items", "cash_transactions", "payment_allocations", "time_entries",
+                  "project_costs", "detraction_records", "fee_receipt_details",
+                  "service_tax_assessments", "tax_rules", "audit_events")
         return {
             "format": "bbos-json-export-v1",
             "exported_at": date.today().isoformat(),
@@ -413,6 +502,443 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
             },
             "notice": "Interchange export; use the backup procedure for a complete database and document vault backup.",
         }
+
+
+    @app.post("/financial-items", status_code=201)
+    def create_financial_item(payload: FinancialItemCreate,
+                              connection: sqlite3.Connection = DB):
+        amount = _decimal(payload.amount, "amount", minimum=Decimal("0.01"))
+        if not connection.execute("SELECT 1 FROM parties WHERE id = ?", (payload.party_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Tercero no encontrado.")
+        if payload.document_id and not connection.execute(
+            "SELECT 1 FROM documents WHERE id = ?", (payload.document_id,)
+        ).fetchone():
+            raise HTTPException(status_code=404, detail="Documento no encontrado.")
+        if payload.project_id and not connection.execute(
+            "SELECT 1 FROM projects WHERE id = ?", (payload.project_id,)
+        ).fetchone():
+            raise HTTPException(status_code=404, detail="Proyecto no encontrado.")
+        item_id = _id()
+        try:
+            with connection:
+                connection.execute(
+                    """INSERT INTO financial_items
+                       (id, direction, party_id, document_id, project_id, description,
+                        amount, open_balance, currency, due_date)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (item_id, payload.direction, payload.party_id, payload.document_id,
+                     payload.project_id, payload.description, str(amount), str(amount),
+                     payload.currency.upper(), payload.due_date),
+                )
+                _audit(connection, "local-user", "financial_item.created",
+                       "financial_item", item_id, {"direction": payload.direction})
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409,
+                                detail="No se pudo crear la cuenta; puede existir un vínculo duplicado.") from exc
+        return dict(connection.execute(
+            "SELECT * FROM financial_items WHERE id = ?", (item_id,)
+        ).fetchone())
+
+    @app.get("/financial-items")
+    def list_financial_items(direction: str | None = None,
+                             status: str | None = None,
+                             connection: sqlite3.Connection = DB):
+        clauses, params = [], []
+        if direction:
+            clauses.append("direction = ?")
+            params.append(direction)
+        if status:
+            clauses.append("status = ?")
+            params.append(status)
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        rows = connection.execute(
+            "SELECT * FROM financial_items" + where + " ORDER BY due_date, created_at",
+            params,
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    @app.post("/cash-transactions", status_code=201)
+    def create_cash_transaction(payload: CashTransactionCreate,
+                                connection: sqlite3.Connection = DB):
+        amount = _decimal(payload.amount, "amount", minimum=Decimal("0.01"))
+        try:
+            date.fromisoformat(payload.transaction_date)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="transaction_date debe usar YYYY-MM-DD.") from exc
+        allocation_total = sum(
+            (_decimal(a.amount, "allocation.amount", minimum=Decimal("0.01"))
+             for a in payload.allocations), Decimal("0")
+        )
+        if allocation_total > amount:
+            raise HTTPException(status_code=422, detail="Las asignaciones superan el importe del movimiento.")
+        expected_item_direction = "receivable" if payload.direction == "receipt" else "payable"
+        validated_allocations = []
+        for allocation in payload.allocations:
+            allocation_amount = _decimal(allocation.amount, "allocation.amount",
+                                          minimum=Decimal("0.01"))
+            item = connection.execute(
+                "SELECT * FROM financial_items WHERE id = ?", (allocation.financial_item_id,)
+            ).fetchone()
+            if not item:
+                raise HTTPException(status_code=404, detail="Cuenta por cobrar/pagar no encontrada.")
+            if item["direction"] != expected_item_direction:
+                raise HTTPException(status_code=422, detail="El tipo de movimiento no coincide con la cuenta.")
+            if item["currency"] != payload.currency.upper():
+                raise HTTPException(status_code=422, detail="La moneda del movimiento y de la cuenta debe coincidir.")
+            if item["status"] in ("settled", "void") or allocation_amount > Decimal(item["open_balance"]):
+                raise HTTPException(status_code=409, detail="La asignación excede el saldo pendiente.")
+            validated_allocations.append((item, allocation_amount))
+
+        transaction_id = _id()
+        try:
+            with connection:
+                connection.execute(
+                    """INSERT INTO cash_transactions
+                       (id, direction, transaction_date, amount, currency, reference, bank_account_label)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (transaction_id, payload.direction, payload.transaction_date, str(amount),
+                     payload.currency.upper(), payload.reference, payload.bank_account_label),
+                )
+                for item, allocation_amount in validated_allocations:
+                    new_balance = Decimal(item["open_balance"]) - allocation_amount
+                    new_status = "settled" if new_balance == 0 else "partial"
+                    connection.execute(
+                        "UPDATE financial_items SET open_balance = ?, status = ? WHERE id = ?",
+                        (str(new_balance), new_status, item["id"]),
+                    )
+                    connection.execute(
+                        """INSERT INTO payment_allocations(id, transaction_id, financial_item_id, amount)
+                           VALUES (?, ?, ?, ?)""",
+                        (_id(), transaction_id, item["id"], str(allocation_amount)),
+                    )
+                _audit(connection, "local-user", "cash_transaction.created",
+                       "cash_transaction", transaction_id,
+                       {"allocations": len(validated_allocations)})
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="No se pudo registrar el movimiento.") from exc
+        return {"id": transaction_id, "direction": payload.direction,
+                "amount": str(amount), "currency": payload.currency.upper(),
+                "allocated_amount": str(allocation_total),
+                "unallocated_amount": str(amount - allocation_total)}
+
+    @app.get("/cash-transactions")
+    def list_cash_transactions(connection: sqlite3.Connection = DB):
+        rows = connection.execute(
+            "SELECT * FROM cash_transactions ORDER BY transaction_date DESC, created_at DESC"
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    @app.post("/projects/{project_id}/milestones", status_code=201)
+    def create_milestone(project_id: str, payload: MilestoneCreate,
+                         connection: sqlite3.Connection = DB):
+        if not connection.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Proyecto no encontrado.")
+        if payload.fee_amount is not None:
+            _decimal(payload.fee_amount, "fee_amount", minimum=Decimal("0"))
+        milestone_id = _id()
+        with connection:
+            connection.execute(
+                """INSERT INTO milestones(id, project_id, name, due_date, fee_amount, currency)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (milestone_id, project_id, payload.name, payload.due_date,
+                 payload.fee_amount, payload.currency.upper() if payload.currency else None),
+            )
+            _audit(connection, "local-user", "milestone.created", "milestone", milestone_id)
+        return dict(connection.execute(
+            "SELECT * FROM milestones WHERE id = ?", (milestone_id,)
+        ).fetchone())
+
+    @app.post("/projects/{project_id}/time-entries", status_code=201)
+    def create_time_entry(project_id: str, payload: TimeEntryCreate,
+                          connection: sqlite3.Connection = DB):
+        if not connection.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Proyecto no encontrado.")
+        hours = _decimal(payload.hours, "hours", minimum=Decimal("0.01"))
+        cost_rate = _decimal(payload.cost_rate, "cost_rate", minimum=Decimal("0"))
+        try:
+            date.fromisoformat(payload.work_date)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="work_date debe usar YYYY-MM-DD.") from exc
+        entry_id = _id()
+        with connection:
+            connection.execute(
+                """INSERT INTO time_entries
+                   (id, project_id, professional_name, work_date, activity, hours, cost_rate, currency)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (entry_id, project_id, payload.professional_name, payload.work_date,
+                 payload.activity, str(hours), str(cost_rate), payload.currency.upper()),
+            )
+            _audit(connection, "local-user", "time_entry.created", "time_entry", entry_id)
+        return {"id": entry_id, "project_id": project_id, "hours": str(hours),
+                "cost_rate": str(cost_rate), "estimated_cost": str(hours * cost_rate),
+                "approval_status": "pending"}
+
+    @app.post("/time-entries/{entry_id}/approve")
+    def approve_time_entry(entry_id: str, payload: DocumentReview,
+                           connection: sqlite3.Connection = DB):
+        entry = connection.execute("SELECT * FROM time_entries WHERE id = ?", (entry_id,)).fetchone()
+        if not entry:
+            raise HTTPException(status_code=404, detail="Registro de horas no encontrado.")
+        if entry["approval_status"] != "pending":
+            raise HTTPException(status_code=409, detail="El registro ya fue revisado.")
+        with connection:
+            connection.execute(
+                "UPDATE time_entries SET approval_status = 'approved' WHERE id = ?", (entry_id,)
+            )
+            _audit(connection, payload.reviewer, "time_entry.approved", "time_entry", entry_id)
+        return {"id": entry_id, "approval_status": "approved", "reviewed_by": payload.reviewer}
+
+    @app.post("/projects/{project_id}/costs", status_code=201)
+    def create_project_cost(project_id: str, payload: ProjectCostCreate,
+                            connection: sqlite3.Connection = DB):
+        if not connection.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Proyecto no encontrado.")
+        amount = _decimal(payload.amount, "amount", minimum=Decimal("0"))
+        if payload.vendor_party_id and not connection.execute(
+            "SELECT 1 FROM parties WHERE id = ?", (payload.vendor_party_id,)
+        ).fetchone():
+            raise HTTPException(status_code=404, detail="Proveedor no encontrado.")
+        cost_id = _id()
+        with connection:
+            connection.execute(
+                """INSERT INTO project_costs
+                   (id, project_id, category, description, vendor_party_id,
+                    amount, currency, incurred_date, source_document_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (cost_id, project_id, payload.category, payload.description,
+                 payload.vendor_party_id, str(amount), payload.currency.upper(),
+                 payload.incurred_date, payload.source_document_id),
+            )
+            _audit(connection, "local-user", "project_cost.created", "project_cost", cost_id)
+        return {"id": cost_id, "project_id": project_id, "amount": str(amount),
+                "currency": payload.currency.upper(), "approval_status": "pending"}
+
+    @app.post("/project-costs/{cost_id}/approve")
+    def approve_project_cost(cost_id: str, payload: DocumentReview,
+                             connection: sqlite3.Connection = DB):
+        cost = connection.execute("SELECT * FROM project_costs WHERE id = ?", (cost_id,)).fetchone()
+        if not cost:
+            raise HTTPException(status_code=404, detail="Costo de proyecto no encontrado.")
+        if cost["approval_status"] != "pending":
+            raise HTTPException(status_code=409, detail="El costo ya fue revisado.")
+        with connection:
+            connection.execute(
+                "UPDATE project_costs SET approval_status = 'approved' WHERE id = ?", (cost_id,)
+            )
+            _audit(connection, payload.reviewer, "project_cost.approved", "project_cost", cost_id)
+        return {"id": cost_id, "approval_status": "approved", "reviewed_by": payload.reviewer}
+
+    @app.get("/reports/cash-forecast")
+    def cash_forecast(connection: sqlite3.Connection = DB):
+        currencies: dict[str, dict] = {}
+        def bucket(currency: str) -> dict:
+            return currencies.setdefault(currency, {
+                "currency": currency, "open_receivables": Decimal("0"),
+                "open_payables": Decimal("0"), "weighted_open_pipeline": Decimal("0"),
+                "recorded_receipts": Decimal("0"), "recorded_payments": Decimal("0")
+            })
+        for row in connection.execute(
+            "SELECT direction, currency, open_balance FROM financial_items WHERE status IN ('open','partial')"
+        ):
+            key = "open_receivables" if row["direction"] == "receivable" else "open_payables"
+            bucket(row["currency"])[key] += Decimal(row["open_balance"])
+        for row in connection.execute(
+            "SELECT currency, fee_amount, probability FROM opportunities WHERE status = 'open'"
+        ):
+            bucket(row["currency"])["weighted_open_pipeline"] += (
+                Decimal(row["fee_amount"]) * Decimal(row["probability"])
+            )
+        for row in connection.execute("SELECT direction, currency, amount FROM cash_transactions"):
+            key = "recorded_receipts" if row["direction"] == "receipt" else "recorded_payments"
+            bucket(row["currency"])[key] += Decimal(row["amount"])
+        result = []
+        for currency, item in sorted(currencies.items()):
+            result.append({
+                "currency": currency,
+                "open_receivables": str(item["open_receivables"]),
+                "open_payables": str(item["open_payables"]),
+                "net_open_items": str(item["open_receivables"] - item["open_payables"]),
+                "weighted_open_pipeline": str(item["weighted_open_pipeline"]),
+                "recorded_receipts": str(item["recorded_receipts"]),
+                "recorded_payments": str(item["recorded_payments"]),
+                "warning": "Pipeline, open items and recorded cash are separate lifecycle views; do not sum them as additive revenue."
+            })
+        return result
+
+    @app.get("/reports/project-profitability")
+    def project_profitability(connection: sqlite3.Connection = DB):
+        projects = connection.execute(
+            """SELECT p.id, p.name, p.status, c.signed_amount, c.currency
+               FROM projects p JOIN contracts c ON c.id = p.contract_id
+               ORDER BY p.name"""
+        ).fetchall()
+        output = []
+        for project in projects:
+            project_id = project["id"]
+            direct_costs: dict[str, Decimal] = {}
+            approved_hours = Decimal("0")
+            for row in connection.execute(
+                """SELECT hours, cost_rate, currency FROM time_entries
+                   WHERE project_id = ? AND approval_status = 'approved'""", (project_id,)
+            ):
+                approved_hours += Decimal(row["hours"])
+                direct_costs[row["currency"]] = direct_costs.get(row["currency"], Decimal("0")) + (
+                    Decimal(row["hours"]) * Decimal(row["cost_rate"])
+                )
+            for row in connection.execute(
+                """SELECT amount, currency FROM project_costs
+                   WHERE project_id = ? AND approval_status = 'approved'""", (project_id,)
+            ):
+                direct_costs[row["currency"]] = direct_costs.get(row["currency"], Decimal("0")) + Decimal(row["amount"])
+            contract_amount = Decimal(project["signed_amount"])
+            contract_currency = project["currency"]
+            same_currency_cost = direct_costs.get(contract_currency, Decimal("0"))
+            output.append({
+                "project_id": project_id,
+                "project_name": project["name"],
+                "status": project["status"],
+                "contracted_fee": str(contract_amount),
+                "currency": contract_currency,
+                "approved_hours": str(approved_hours),
+                "approved_direct_costs_by_currency": {k: str(v) for k, v in direct_costs.items()},
+                "contract_fee_less_recorded_same_currency_costs": str(contract_amount - same_currency_cost),
+                "warning": "Indicador parcial: no representa utilidad contable; excluye ingresos facturados/cobrados, costos pendientes, gastos indirectos e impuestos."
+            })
+        return output
+
+    @app.post("/documents/{document_id}/detraction", status_code=201)
+    def create_detraction_record(document_id: str, payload: DetractionCreate,
+                                 connection: sqlite3.Connection = DB):
+        if not connection.execute("SELECT 1 FROM documents WHERE id = ?", (document_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Documento no encontrado.")
+        rate = _decimal(payload.rate, "rate", minimum=Decimal("0"), maximum=Decimal("1"))
+        base = _decimal(payload.base_amount, "base_amount", minimum=Decimal("0"))
+        expected = _decimal(payload.expected_amount, "expected_amount", minimum=Decimal("0"))
+        record_id = _id()
+        try:
+            with connection:
+                connection.execute(
+                    """INSERT INTO detraction_records
+                       (id, document_id, operation_code, rule_reference, rate,
+                        base_amount, expected_amount)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (record_id, document_id, payload.operation_code, payload.rule_reference,
+                     str(rate), str(base), str(expected)),
+                )
+                _audit(connection, "local-user", "detraction.created", "detraction", record_id)
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="Ya existe un registro de detracción para este documento.") from exc
+        return dict(connection.execute(
+            "SELECT * FROM detraction_records WHERE id = ?", (record_id,)
+        ).fetchone())
+
+    @app.post("/detractions/{record_id}/deposit")
+    def record_detraction_deposit(record_id: str, payload: DetractionDeposit,
+                                  connection: sqlite3.Connection = DB):
+        record = connection.execute(
+            "SELECT * FROM detraction_records WHERE id = ?", (record_id,)
+        ).fetchone()
+        if not record:
+            raise HTTPException(status_code=404, detail="Registro de detracción no encontrado.")
+        deposited = _decimal(payload.deposited_amount, "deposited_amount", minimum=Decimal("0.01"))
+        try:
+            date.fromisoformat(payload.deposit_date)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="deposit_date debe usar YYYY-MM-DD.") from exc
+        status = "deposited" if deposited >= Decimal(record["expected_amount"]) else "pending"
+        with connection:
+            connection.execute(
+                """UPDATE detraction_records SET deposited_amount = ?, deposit_date = ?,
+                   constancia_number = ?, reviewed_by = ?, status = ? WHERE id = ?""",
+                (str(deposited), payload.deposit_date, payload.constancia_number,
+                 payload.reviewer, status, record_id),
+            )
+            _audit(connection, payload.reviewer, "detraction.deposit_recorded", "detraction", record_id)
+        return dict(connection.execute(
+            "SELECT * FROM detraction_records WHERE id = ?", (record_id,)
+        ).fetchone())
+
+    @app.post("/documents/{document_id}/fee-receipt-details", status_code=201)
+    def create_fee_receipt_details(document_id: str, payload: FeeReceiptDetailsCreate,
+                                   connection: sqlite3.Connection = DB):
+        document = connection.execute(
+            "SELECT * FROM documents WHERE id = ?", (document_id,)
+        ).fetchone()
+        if not document:
+            raise HTTPException(status_code=404, detail="Documento no encontrado.")
+        if document["document_type"] not in ("receipt_for_fees", "recibo_por_honorarios", "RH"):
+            raise HTTPException(status_code=422, detail="El documento no está clasificado como recibo por honorarios.")
+        gross = _decimal(payload.gross_amount, "gross_amount", minimum=Decimal("0"))
+        withheld = _decimal(payload.withholding_amount, "withholding_amount", minimum=Decimal("0"))
+        net = _decimal(payload.net_amount, "net_amount", minimum=Decimal("0"))
+        if gross != withheld + net:
+            raise HTTPException(status_code=422, detail="Bruto debe ser igual a retención más neto.")
+        detail_id = _id()
+        try:
+            with connection:
+                connection.execute(
+                    """INSERT INTO fee_receipt_details
+                       (id, document_id, gross_amount, withholding_amount, net_amount,
+                        withholding_rule_reference, reviewed_by)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (detail_id, document_id, str(gross), str(withheld), str(net),
+                     payload.withholding_rule_reference, payload.reviewer),
+                )
+                _audit(connection, payload.reviewer, "fee_receipt.reviewed",
+                       "fee_receipt_detail", detail_id)
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="El recibo ya tiene detalle de retención.") from exc
+        return dict(connection.execute(
+            "SELECT * FROM fee_receipt_details WHERE id = ?", (detail_id,)
+        ).fetchone())
+
+    @app.post("/documents/{document_id}/service-tax-assessment", status_code=201)
+    def create_service_tax_assessment(document_id: str,
+                                      payload: ServiceTaxAssessmentCreate,
+                                      connection: sqlite3.Connection = DB):
+        if not connection.execute("SELECT 1 FROM documents WHERE id = ?", (document_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Documento no encontrado.")
+        assessment_id = _id()
+        try:
+            with connection:
+                connection.execute(
+                    """INSERT INTO service_tax_assessments
+                       (id, document_id, classification, rationale, evidence_reference)
+                       VALUES (?, ?, ?, ?, ?)""",
+                    (assessment_id, document_id, payload.classification,
+                     payload.rationale, payload.evidence_reference),
+                )
+                _audit(connection, "local-user", "service_tax_assessment.created",
+                       "service_tax_assessment", assessment_id)
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="El documento ya tiene una evaluación tributaria.") from exc
+        return dict(connection.execute(
+            "SELECT * FROM service_tax_assessments WHERE id = ?", (assessment_id,)
+        ).fetchone())
+
+    @app.post("/service-tax-assessments/{assessment_id}/review")
+    def review_service_tax_assessment(assessment_id: str,
+                                     payload: ServiceTaxAssessmentReview,
+                                     connection: sqlite3.Connection = DB):
+        assessment = connection.execute(
+            "SELECT * FROM service_tax_assessments WHERE id = ?", (assessment_id,)
+        ).fetchone()
+        if not assessment:
+            raise HTTPException(status_code=404, detail="Evaluación tributaria no encontrada.")
+        if assessment["status"] != "needs_review":
+            raise HTTPException(status_code=409, detail="La evaluación ya fue revisada.")
+        with connection:
+            connection.execute(
+                """UPDATE service_tax_assessments SET status = ?, reviewed_by = ?,
+                   reviewed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?""",
+                (payload.decision, payload.reviewer, assessment_id),
+            )
+            _audit(connection, payload.reviewer, "service_tax_assessment.reviewed",
+                   "service_tax_assessment", assessment_id, {"decision": payload.decision})
+        return dict(connection.execute(
+            "SELECT * FROM service_tax_assessments WHERE id = ?", (assessment_id,)
+        ).fetchone())
+
 
     return app
 
