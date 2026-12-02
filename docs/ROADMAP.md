@@ -7,12 +7,13 @@
 - [x] Audit current CRM/ERP prototype and document gaps.
 
 ## Sprint 1 — virtual executive team foundation
-- [ ] Agent registry with roles, charters, boundaries and tool scopes.
-- [ ] LLM provider adapter and configuration.
-- [ ] Workflow runner with sequential and parallel task dependencies.
-- [ ] Persist agent runs, task outputs and trace metadata.
-- [ ] Weekly company review and executive synthesis.
-- [ ] Tests with deterministic mock provider.
+- [x] Agent registry with executive roles and specialist catalogue.
+- [x] Configurable LLM provider adapter.
+- [x] Workflow runner with parallel executive review and dependency-ordered CEO synthesis.
+- [x] Persist agent runs, task outputs and errors.
+- [x] Weekly company review API.
+- [x] Deterministic mock-provider tests, including failure paths.
+- [ ] Automated scheduler, model cost telemetry and full agent evaluation suite.
 
 ## Sprint 2 — company memory, decisions and follow-through
 - [ ] Company profile and approved memory.
