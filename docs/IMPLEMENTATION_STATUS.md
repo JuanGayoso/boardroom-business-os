@@ -1,50 +1,62 @@
 # Implementation status — foundation prototype
 
-## A. Business data and CRM/ERP slice available
+## A. Multi-agent operating system implemented
 
-- FastAPI local API and SQLite schema.
-- Parties and opportunities, weighted pipeline and conversion to contract/project.
-- Manual document registration and duplicate protection.
-- Basic UBL Invoice/CreditNote/DebitNote candidate extraction.
-- Effective-dated tax-rule drafts and review markers.
-- Manual tax-service classification, detraction record and receipt-for-fees breakdown.
-- Receivables/payables with partial collections/payments.
-- Project milestones, time entries and direct costs with approval markers.
-- Preliminary cash forecast and project-cost indicator.
-- JSON snapshot export and automated tests.
-
-## B. Agent Operating System available
-
-- Versioned agent registry for seven executive agents and the specialist catalogue.
-- Configurable OpenAI-compatible model provider through environment variables.
-- Weekly company review: CFO, CMO, PMO, COO, CLO and CTO analyze role-scoped snapshots in parallel; CEO synthesis follows only when all six succeed.
+- Versioned agent registry for seven executive agents and a specialist catalogue.
+- Configurable OpenAI-compatible model provider from environment variables.
+- Weekly company review: CFO, CMO, PMO, COO, CLO and CTO analyze role-scoped company snapshots in parallel; CEO synthesis follows only when all required reviews succeed.
 - Persisted agent runs and task-level outputs/errors.
-- Approved company memory stored separately from pending memory and included in weekly executive context.
-- Decision register and action register with review/status transitions.
-- Workflow and governance specifications; deterministic mock-provider regression tests.
+- On-demand consultation for registered specialists with declared data scopes and read-only access.
+- Approved company memory kept separately from pending memory and included in executive context.
+- Decision register and action register with human review/status transitions.
+- Workflow, charters, governance and recurring management-cycle specifications.
+- Deterministic mock-provider regression tests for normal, failure and memory-scope paths.
 
-## C. Accountant review loop available
+## B. Service-company CRM and project controls implemented
 
-- 2026 Peru tax baseline in JSON and CSV with official-source references and per-item accountant review fields.
-- JSON feedback importer at POST /tax-review/import.
-- CLI helper bbos import-accountant-review and import-inspection endpoints.
-- Original proposal and accountant comments/corrections stored separately; import does not activate rules.
+- Parties, opportunities, gross/weighted pipeline grouped by currency and opportunity-to-contract/project conversion.
+- Versioned proposals with scope, assumptions and exclusions; submitted/accepted/rejected states.
+- CRM interaction timeline for calls, meetings, emails, site visits and follow-up actions.
+- Contract change orders with propose → approve/reject → sign lifecycle; only signed changes affect contract value.
+- Project milestones; accepted milestone can create a linked receivable and billing event.
+- Partial collections/payments; a fully settled receivable marks its associated billing event/milestone as paid.
+- Professional time entries and direct project costs with reviewer status.
+- Preliminary project fee less approved direct costs indicator.
 
-## D. Important gaps
+## C. Documents and Peru tax/accounting support implemented
 
-- Graphical executive cockpit, authenticated users and secure role-based permissions.
-- Automatic scheduler/recurring execution; weekly review is user-triggered API.
-- Specialist registry exists, but specialist consultation runtime and tool delegation are not yet complete.
-- Evaluation suite beyond deterministic mock-provider tests; model cost/usage reporting and prompt-version management.
-- Proposal versions, contact/activity timeline, contract changes and detailed fee schedules.
-- Billing milestones to invoice conversion, AP/AR automatic creation, bank accounts and bank reconciliation.
-- FX-rate source, rate types and PEN accounting conversion.
-- Persistent evidence/file vault; full SUNAT XML profile validation; PDF extraction/OCR.
-- Tax calculation engine and separate authenticated activation of accountant-approved rules.
-- PCGE chart, configurable account mapping, journal posting, general ledger and trial balance.
-- Forecast-to-cash lineage across opportunity, contract, invoice and receipt.
-- JSON/CSV data import, verified full backup/restore and Odoo connectors.
+- Persistent local XML/PDF import queue with SHA-256 deduplication and original-file vault.
+- Basic UBL Invoice/CreditNote/DebitNote candidate extraction; PDF embedded-text extraction via pypdf (no OCR in this release).
+- Human approval step to convert an import into a normalized document; originals retained.
+- Manual tax-service classification, SPOT/detraction record and receipts-for-fees gross/withholding/net detail.
+- Effective-dated tax-rule draft records.
+- 2026 accountant review package in JSON + spreadsheet-friendly CSV with sources, proposed values, applicability and per-item comments/corrections.
+- Feedback importer accepts JSON and edited CSV; stores original proposal and accountant feedback separately. It never activates tax rules.
+- Dated, sourced, reviewed exchange-rate records (manual entry; no live FX feed).
+- Configurable account catalogue, balanced PEN journals, three-person review/approval/posting workflow, ledger, trial balance and reversal entries.
+- JSON snapshot export of implemented tables.
 
-## E. Not production-ready
+## D. Automated quality evidence
 
-This prototype is not a statutory accounting system, tax calculator or SUNAT filing platform. Current reviewer-name fields are metadata, not authenticated digital signatures. The local API does not yet include multi-user authentication. Do not expose it on a network or use it for unattended payment, tax or contract decisions.
+- GitHub Actions CI runs pytest on Python 3.12.
+- Latest confirmed CI run for the branch at the accounting/document-import stage: 28 tests passed; subsequent CSV round-trip tests are running against the next commits.
+- Regression tests cover CRM/proposal conversion, project milestone billing/cash settlement, agent workflows, tax feedback import, document preservation/deduplication and accounting journal balance/reversal.
+
+## E. Important remaining gaps
+
+- Spanish graphical management cockpit and browser-based workflows; current interaction is through API/OpenAPI.
+- Authentication, role-based permissions and cryptographically meaningful approvals. Current reviewer/approver fields are names supplied in requests; not secure identity.
+- Automatic daily/weekly/monthly scheduler; workflows are user-triggered.
+- Specialist hand-off chains to executive agents, richer workflow builder, agent prompt/version management, model usage/cost tracking and substantive evaluation suite.
+- Capacity calendars, skills matrix, discipline allocation, consultant commitments, scope creep forecasting, cost-to-complete and detailed project health.
+- Milestone billing does not yet create SUNAT electronic invoices; it creates an internal receivable/billing event.
+- Persistent import queue exists, but full SUNAT XML/XSD/signature validation, multiple document profiles, OCR for scanned PDFs and advanced extraction/reconciliation remain outstanding.
+- Tax rules are not automatically calculated or activated. Export/SPOT/withholding decisions remain human/accountant review.
+- Full official PCGE account catalogue and Icónica account mapping must be reviewed/imported. Journal entry posting is manual; no automatic source-event posting.
+- Foreign-currency journal lines require explicit PEN debit/credit and retain original amount/rate metadata; no automatic FX valuation/difference calculation.
+- Bank accounts, statement import/reconciliation, automatic AP/AR generation from documents and credit/debit note settlement logic.
+- Full JSON/CSV business-data import, tested full database+vault backup/restore, installer and Odoo/M365 connectors.
+
+## F. Production readiness
+
+**Not production-ready for statutory accounting, tax calculation, SUNAT filing, autonomous decisions or payment execution.** API has no authentication and must stay bound to localhost. Accountant-reviewed baseline feedback is stored but not yet activated. Do not expose real company data to an external model provider until its data controls and privacy terms have been assessed.
