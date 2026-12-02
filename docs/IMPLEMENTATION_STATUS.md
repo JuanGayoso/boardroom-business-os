@@ -1,44 +1,36 @@
-# Implementation status — 0.1.0
+# Implementation status — foundation prototype
 
-## Available now
+## A. Business data and CRM/ERP slice available
 
-- Python package and local FastAPI service.
-- SQLite schema created automatically at startup.
-- Party master data and opportunity register.
-- Weighted pipeline grouped by PEN/USD (or other supplied ISO currency codes).
-- One-way opportunity conversion to a linked contract and project.
-- Manual document register with duplicate protection and review status.
-- Basic UBL Invoice/CreditNote/DebitNote extraction using a hardened XML parser; extraction remains review-required.
-- Human review marker for documents.
-- Effective-dated tax rule drafts and activation metadata.
-- Manual service tax classification workflow (local taxable, export candidate, exempt, unaffected, pending).
-- Manual detraction/SPOT record and deposit evidence fields.
-- Manual gross/withholding/net capture for receipts for fees.
-- Receivables and payables with partial receipts/payments and allocations.
-- Project milestones, time entries and direct costs with approval status.
-- Preliminary project cost indicator and cash forecast that keeps lifecycle stages separate.
-- JSON snapshot export for implemented database tables.
-- Automated test suite and CI workflow configuration.
+- FastAPI local API and SQLite schema.
+- Parties and opportunities, weighted pipeline and conversion to contract/project.
+- Manual document registration and duplicate protection.
+- Basic UBL Invoice/CreditNote/DebitNote candidate extraction.
+- Effective-dated tax-rule drafts and review markers.
+- Manual tax-service classification, detraction record and receipt-for-fees breakdown.
+- Receivables/payables with partial collections/payments.
+- Project milestones, time entries and direct costs with approval markers.
+- Preliminary cash forecast and project-cost indicator.
+- JSON snapshot export and automated tests.
 
-## Not yet implemented
+## B. Agent Operating System available
 
-- Graphical user interface and dashboard.
-- Full SUNAT XML schema/profile validation and digital-signature verification.
-- Persisted file vault for uploaded XML/PDF and complete import queue.
-- PDF extraction/OCR and assisted review interface.
-- Full company setup and authenticated users/roles/permissions.
-- Secure approval identity; current reviewer fields are free-text metadata.
-- Automatic IGV, export-of-services, SPOT or fourth-category withholding determination.
-- Verified official tax-rule catalogue and source register.
-- Bank account ledger, bank statement import and reconciliation.
-- Exchange-rate source integration and automatic PEN accounting conversion.
-- Automated invoice-to-receivable/payable posting and credit/debit note reversal logic.
-- PCGE chart of accounts, journal posting, general ledger and trial balance.
-- Full budgeting, capacity planning, project billing/valuations and revenue recognition.
-- JSON/CSV import; current JSON endpoint is export only.
-- Full backup/restore including document file vault.
-- AI agent runtime, tools, workflows, memory and evaluation harness.
+- Product direction, executive charters, agent governance and workflow specifications are documented.
+- The actual multi-agent execution runtime, model-provider adapter, shared company memory, decision/action UI, secure tool permissions and evaluation engine are not yet implemented.
 
-## Production readiness
+## C. Important gaps
 
-**Not production-ready for statutory accounting, tax calculation or payment execution.** This version is an internal prototype foundation. Before production use, implement authentication/authorization, protected approvals, source-document retention, tested migrations/backups, accountant-validated tax rules, financial reconciliation and broader automated tests.
+- Graphical executive cockpit, authenticated users and secure role-based permissions.
+- Agent runtime and provider configuration; weekly company review orchestration; opportunity/project/process-improvement advisory workflows.
+- Persistent evidence/file vault; full SUNAT XML profile validation; PDF extraction/OCR.
+- Proposals, commercial activity timeline, contract changes and detailed fee schedules.
+- Billing milestones to invoice conversion, AP/AR automatic creation, bank accounts and bank reconciliation.
+- FX-rate source, rate types and PEN accounting conversion.
+- Tax calculation engine, official source register and accountant review import.
+- PCGE chart, configurable account mapping, journal posting, general ledger and trial balance.
+- Forecast-to-cash lineage across opportunity, contract, invoice and receipt.
+- JSON/CSV import, verified full backup/restore and Odoo connectors.
+
+## D. Not production-ready
+
+This prototype is not a statutory accounting system, tax calculator or SUNAT filing platform. Current reviewer-name fields are metadata, not authenticated digital signatures. The local API does not yet include multi-user authentication. Do not expose it on a network or use it for unattended payment, tax or contract decisions.
