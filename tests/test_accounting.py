@@ -80,8 +80,8 @@ def test_journal_review_approval_posting_trial_balance_and_general_ledger(tmp_pa
 
     trial = client.get("/reports/trial-balance?on_date=2026-12-31").json()
     assert trial["balanced"] is True
-    assert trial["total_debit_pen"] == "1000"
-    assert trial["total_credit_pen"] == "1000"
+    assert trial["total_debit_pen"] == "1000.00"
+    assert trial["total_credit_pen"] == "1000.00"
 
     ledger = client.get("/reports/general-ledger/1041?from_date=2026-12-01&to_date=2026-12-31").json()
     assert len(ledger["movements"]) == 1
