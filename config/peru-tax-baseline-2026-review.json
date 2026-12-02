@@ -1,0 +1,453 @@
+{
+  "package_id": "BBOS-PE-TAX-2026-ACCOUNTANT-REVIEW-001",
+  "schema_version": "1.0.0",
+  "jurisdiction": "PE",
+  "tax_year": 2026,
+  "prepared_on": "2026-12-02",
+  "prepared_for": "Icónica Arquitectura Integral SAC",
+  "status": "proposed_for_accountant_review_not_active",
+  "purpose": "Sourced 2026 baseline for accountant review. Do not load as active tax configuration until company facts and interpretations are confirmed.",
+  "important_notice": "Public official sources were consulted on 2026-12-02. This package is not a tax opinion. Some applicability depends on contract facts, tax regime, SUNAT registration, customer status and the company's actual operations. Values are proposals for accountant review; no rate is activated by this package.",
+  "company_profile_to_complete": {
+    "ruc": "",
+    "legal_tax_regime_2026": "unknown_choose_general_or_mype",
+    "registered_service_exporter": "unknown",
+    "ciiu_main_activity": "to_confirm",
+    "accounting_policy_exchange_rate": "to_confirm",
+    "accountant_name": "",
+    "accountant_firm": ""
+  },
+  "decisions": [
+    "approved",
+    "approved_with_changes",
+    "rejected",
+    "needs_more_information"
+  ],
+  "activation_policy": "Accountant review is not activation. A separate authorized BBOS administrator must import the reviewed package, inspect the diff and explicitly approve effective-dated rule activation.",
+  "rules": [
+    {
+      "parameter_id": "PE-IGV-TOTAL-2026",
+      "category": "IGV",
+      "rule_type": "combined_igv_ipm_rate",
+      "description": "Tasa total aplicable a operaciones gravadas con IGV. Durante 2026, total 18%, descompuesta en 15.5% IGV y 2.5% IPM según el calendario de Ley 32387.",
+      "proposed_value": 0.18,
+      "value_unit": "fraction_of_taxable_base",
+      "components": {
+        "igv_component": 0.155,
+        "ipm_component": 0.025
+      },
+      "effective_from": "2026-01-01",
+      "effective_to": "2026-12-31",
+      "applicability": "Solo operaciones sujetas a IGV. No usar en operaciones exoneradas, inafectas ni exportaciones calificadas.",
+      "source": {
+        "publisher": "SUNAT",
+        "title": "Concepto, tasa y operaciones gravadas - IGV",
+        "url": "https://orientacion.sunat.gob.pe/3053-concepto-tasa-y-operaciones-gravadas-igv-empresas",
+        "legal_reference": "TUO de la Ley del IGV, D.S. 055-99-EF, art. 17; Ley 32387 para composición IGV/IPM 2026.",
+        "checked_on": "2026-12-02",
+        "evidence_note": "SUNAT publica tasa total 18%; para 2026 desglosa IGV 15.5% e IPM 2.5%."
+      },
+      "status": "proposed_for_accountant_review",
+      "accountant_review": {
+        "decision": "pending",
+        "corrected_value": null,
+        "corrected_applicability": "",
+        "comments": "",
+        "reviewer": "",
+        "review_date": "",
+        "replacement_source_url": ""
+      }
+    },
+    {
+      "parameter_id": "PE-UIT-2026",
+      "category": "Reference values",
+      "rule_type": "uit",
+      "description": "Unidad Impositiva Tributaria para el ejercicio 2026.",
+      "proposed_value": 5500,
+      "value_unit": "PEN",
+      "effective_from": "2026-01-01",
+      "effective_to": "2026-12-31",
+      "applicability": "Referencia para límites y umbrales expresados en UIT que correspondan al ejercicio 2026.",
+      "source": {
+        "publisher": "Diario Oficial El Peruano / MEF",
+        "title": "D.S. 301-2025-EF, valor de la UIT para 2026",
+        "url": "https://busquedas.elperuano.pe/dispositivo/NL/2469116-1/",
+        "supplementary_url": "https://www.sunat.gob.pe/indicestasas/uit.html",
+        "legal_reference": "D.S. 301-2025-EF, art. 1.",
+        "checked_on": "2026-12-02",
+        "evidence_note": "UIT 2026 aprobada en S/ 5,500."
+      },
+      "status": "proposed_for_accountant_review",
+      "accountant_review": {
+        "decision": "pending",
+        "corrected_value": null,
+        "corrected_applicability": "",
+        "comments": "",
+        "reviewer": "",
+        "review_date": "",
+        "replacement_source_url": ""
+      }
+    },
+    {
+      "parameter_id": "PE-SPOT-OTHER-BUSINESS-SERVICES-CIIU7421-2026",
+      "category": "SPOT / Detracciones",
+      "rule_type": "detraction_rate",
+      "operation_code": "22",
+      "description": "Servicios empresariales: el Anexo III incluye actividades de arquitectura e ingeniería y asesoramiento técnico conexo, CIIU Rev. 3 7421, en Otros servicios empresariales. Para operaciones nacidas desde 01-04-2018, porcentaje 12%.",
+      "proposed_value": 0.12,
+      "value_unit": "fraction_of_operation_amount",
+      "effective_from": "2018-04-01",
+      "effective_to": null,
+      "operation_amount_threshold": 700,
+      "threshold_currency": "PEN",
+      "application_condition": "En principio, operación superior a S/ 700, gravada con IGV y dentro de la definición de Otros servicios empresariales. Revisar excepciones y sujeto obligado; no aplicar por etiqueta comercial solamente.",
+      "applicability": "Candidato principal para servicios profesionales de arquitectura/ingeniería y asesoría técnica CIIU 7421, cuando los hechos y el alcance contractual encajen en el numeral 5 del Anexo III. Confirmación del contador requerida.",
+      "source": {
+        "publisher": "SUNAT",
+        "title": "Apéndices del Sistema de Detracciones, Anexo III, numeral 5 y actualización de porcentajes",
+        "url": "https://orientacion.sunat.gob.pe/apendices-del-sistema-de-detracciones",
+        "supplementary_url": "https://emprender.sunat.gob.pe/principales-impuestos/impuesto-general-las-ventas-igv/sistema-detracciones-igv",
+        "legal_reference": "R.S. 183-2004/SUNAT, Anexo III, numeral 5; R.S. 071-2018/SUNAT desde 01-04-2018.",
+        "checked_on": "2026-12-02",
+        "evidence_note": "La página SUNAT incluye expresamente actividades de arquitectura e ingeniería CIIU 7421 y muestra el 12% desde 01-04-2018. El umbral general para servicios del Anexo III es operación mayor a S/ 700, sujeto a excepciones."
+      },
+      "status": "proposed_for_accountant_review",
+      "accountant_review": {
+        "decision": "pending",
+        "corrected_value": null,
+        "corrected_applicability": "",
+        "comments": "",
+        "reviewer": "",
+        "review_date": "",
+        "replacement_source_url": ""
+      }
+    },
+    {
+      "parameter_id": "PE-SPOT-CONSTRUCTION-CONTRACT-2026",
+      "category": "SPOT / Detracciones",
+      "rule_type": "detraction_rate",
+      "operation_code": "30",
+      "description": "Contratos de construcción comprendidos en la definición del inciso d) del artículo 3 de la Ley del IGV: 4%.",
+      "proposed_value": 0.04,
+      "value_unit": "fraction_of_operation_amount",
+      "effective_from": "2010-10-01",
+      "effective_to": null,
+      "operation_amount_threshold": 700,
+      "threshold_currency": "PEN",
+      "application_condition": "Solo cuando el contrato sea legalmente un contrato de construcción dentro de la definición aplicable. Operaciones del Anexo III iguales o menores a S/ 700 están exceptuadas, sin perjuicio de excepciones legales.",
+      "applicability": "No aplicar por defecto a honorarios de diseño arquitectónico o consultoría. Separar diseño/ingeniería de ejecución de obra; validar objeto contractual.",
+      "source": {
+        "publisher": "SUNAT",
+        "title": "Apéndices del Sistema de Detracciones, Anexo III, numeral 9",
+        "url": "https://orientacion.sunat.gob.pe/apendices-del-sistema-de-detracciones",
+        "legal_reference": "R.S. 183-2004/SUNAT, Anexo III, numeral 9; R.S. 293-2010/SUNAT.",
+        "checked_on": "2026-12-02",
+        "evidence_note": "SUNAT define contratos de construcción bajo actividades del inciso d) art. 3 de la Ley del IGV y publica el porcentaje 4%."
+      },
+      "status": "proposed_for_accountant_review",
+      "accountant_review": {
+        "decision": "pending",
+        "corrected_value": null,
+        "corrected_applicability": "",
+        "comments": "",
+        "reviewer": "",
+        "review_date": "",
+        "replacement_source_url": ""
+      }
+    },
+    {
+      "parameter_id": "PE-SPOT-OTHER-TAXABLE-SERVICES-2026",
+      "category": "SPOT / Detracciones",
+      "rule_type": "detraction_rate",
+      "operation_code": "37",
+      "description": "Demás servicios gravados con IGV comprendidos en el numeral 10 del Anexo III: 12%; categoría residual cuando el servicio no esté incluido en otro numeral y no aplique exclusión.",
+      "proposed_value": 0.12,
+      "value_unit": "fraction_of_operation_amount",
+      "effective_from": "2018-04-01",
+      "effective_to": null,
+      "operation_amount_threshold": 700,
+      "threshold_currency": "PEN",
+      "application_condition": "Categoría residual; comprobar que el servicio no esté incluido en otra definición. Operación debe superar S/ 700, sujeto a excepciones.",
+      "applicability": "No usar si el servicio corresponde a Otros servicios empresariales CIIU 7421 u otra categoría específica. Contador debe confirmar.",
+      "source": {
+        "publisher": "SUNAT",
+        "title": "Apéndices del Sistema de Detracciones, Anexo III, numeral 10",
+        "url": "https://orientacion.sunat.gob.pe/apendices-del-sistema-de-detracciones",
+        "legal_reference": "R.S. 183-2004/SUNAT, Anexo III, numeral 10; R.S. 071-2018/SUNAT.",
+        "checked_on": "2026-12-02",
+        "evidence_note": "SUNAT publica 12% para demás servicios gravados con IGV desde 01-04-2018 y contempla exclusiones."
+      },
+      "status": "proposed_for_accountant_review",
+      "accountant_review": {
+        "decision": "pending",
+        "corrected_value": null,
+        "corrected_applicability": "",
+        "comments": "",
+        "reviewer": "",
+        "review_date": "",
+        "replacement_source_url": ""
+      }
+    },
+    {
+      "parameter_id": "PE-RH-WITHHOLDING-2026",
+      "category": "Fourth-category income",
+      "rule_type": "fourth_category_withholding",
+      "description": "Retención por renta de cuarta categoría en recibos por honorarios cuando el pagador sea agente de retención: 8% del importe total; no se retiene si el recibo es S/ 1,500 o menos o existe suspensión vigente aplicable.",
+      "proposed_value": 0.08,
+      "value_unit": "fraction_of_gross_fee",
+      "no_withholding_if_receipt_amount_lte": 1500,
+      "threshold_currency": "PEN",
+      "effective_from": "2026-01-01",
+      "effective_to": "2026-12-31",
+      "applicability": "Persona natural perceptora de renta de cuarta categoría; pagador obligado como agente de retención; comprobar suspensión vigente. No confundir con retenciones sobre otros regímenes.",
+      "source": {
+        "publisher": "SUNAT",
+        "title": "Declaración y pago — trabajador independiente",
+        "url": "https://personas.sunat.gob.pe/trabajador-independiente/declaracion-pago",
+        "supplementary_url": "https://orientacion.sunat.gob.pe/3064-02-calculo-del-impuesto-por-rentas-de-cuarta-categoria",
+        "legal_reference": "Ley del Impuesto a la Renta y normas de retención de rentas de cuarta categoría; confirmar base legal aplicable al caso con contador.",
+        "checked_on": "2026-12-02",
+        "evidence_note": "SUNAT indica retención 8% y excepción cuando el recibo es S/ 1,500 o menos."
+      },
+      "status": "proposed_for_accountant_review",
+      "accountant_review": {
+        "decision": "pending",
+        "corrected_value": null,
+        "corrected_applicability": "",
+        "comments": "",
+        "reviewer": "",
+        "review_date": "",
+        "replacement_source_url": ""
+      }
+    },
+    {
+      "parameter_id": "PE-RH-MONTHLY-INCOME-LIMIT-2026",
+      "category": "Fourth-category income",
+      "rule_type": "fourth_category_payment_threshold",
+      "description": "Límite mensual de ingresos para determinar obligación de declarar/pagar según supuestos SUNAT 2026.",
+      "proposed_value": 4010,
+      "value_unit": "PEN_per_month",
+      "director_or_similar_monthly_limit": 3208,
+      "effective_from": "2026-01-01",
+      "effective_to": "2026-12-31",
+      "applicability": "S/ 4,010 para supuestos de trabajador independiente indicados por SUNAT; S/ 3,208 para directores, síndicos, mandatarios, gestores, albaceas, regidores o similares según cuadro SUNAT. Revisar combinación de cuarta y quinta categoría.",
+      "source": {
+        "publisher": "SUNAT",
+        "title": "Declaración y pago — trabajador independiente, ejercicio 2026",
+        "url": "https://personas.sunat.gob.pe/trabajador-independiente/declaracion-pago",
+        "legal_reference": "Resolución de Superintendencia que fija límites de cuarta categoría para ejercicio 2026; verificar resolución citada en SUNAT.",
+        "checked_on": "2026-12-02",
+        "evidence_note": "SUNAT publica límite mensual S/ 4,010 y supuesto especial S/ 3,208 para directores y similares."
+      },
+      "status": "proposed_for_accountant_review",
+      "accountant_review": {
+        "decision": "pending",
+        "corrected_value": null,
+        "corrected_applicability": "",
+        "comments": "",
+        "reviewer": "",
+        "review_date": "",
+        "replacement_source_url": ""
+      }
+    },
+    {
+      "parameter_id": "PE-RH-SUSPENSION-ANNUAL-LIMIT-2026",
+      "category": "Fourth-category income",
+      "rule_type": "fourth_category_suspension_limit",
+      "description": "Límite anual de ingresos proyectados para suspensión de retenciones/pagos a cuenta de cuarta categoría.",
+      "proposed_value": 48125,
+      "value_unit": "PEN_per_year",
+      "director_or_similar_annual_limit": 38500,
+      "effective_from": "2026-01-01",
+      "effective_to": "2026-12-31",
+      "applicability": "S/ 48,125 general; S/ 38,500 para directores/funciones similares según SUNAT. Validar constancia de suspensión y situación individual del profesional.",
+      "source": {
+        "publisher": "SUNAT",
+        "title": "La suspensión de retenciones — ejercicio 2026",
+        "url": "https://personas.sunat.gob.pe/trabajador-independiente/suspension-retenciones",
+        "legal_reference": "R.S. 000390-2025/SUNAT y normas de suspensión de cuarta categoría; confirmar detalle aplicable.",
+        "checked_on": "2026-12-02",
+        "evidence_note": "SUNAT publica S/ 48,125 y S/ 38,500 como límites proyectados para 2026."
+      },
+      "status": "proposed_for_accountant_review",
+      "accountant_review": {
+        "decision": "pending",
+        "corrected_value": null,
+        "corrected_applicability": "",
+        "comments": "",
+        "reviewer": "",
+        "review_date": "",
+        "replacement_source_url": ""
+      }
+    },
+    {
+      "parameter_id": "PE-INCOME-TAX-GENERAL-REGIME-2026",
+      "category": "Third-category income tax",
+      "rule_type": "corporate_income_tax_rate",
+      "description": "Tasa anual de Impuesto a la Renta de tercera categoría del Régimen General.",
+      "proposed_value": 0.295,
+      "value_unit": "fraction_of_annual_net_taxable_income",
+      "effective_from": "2026-01-01",
+      "effective_to": "2026-12-31",
+      "applicability": "Aplicable si Icónica tributa en Régimen General. Confirmar régimen RUC y cambios normativos del ejercicio.",
+      "source": {
+        "publisher": "SUNAT",
+        "title": "Tasas del Impuesto a la Renta anual",
+        "url": "https://orientacion.sunat.gob.pe/03-tasas-para-la-determinacion-del-impuesto-la-renta-anual",
+        "legal_reference": "Ley del Impuesto a la Renta, art. 55.",
+        "checked_on": "2026-12-02",
+        "evidence_note": "SUNAT publica tasa 29.5% para tercera categoría desde 2017 en adelante."
+      },
+      "status": "proposed_for_accountant_review",
+      "accountant_review": {
+        "decision": "pending",
+        "corrected_value": null,
+        "corrected_applicability": "",
+        "comments": "",
+        "reviewer": "",
+        "review_date": "",
+        "replacement_source_url": ""
+      }
+    },
+    {
+      "parameter_id": "PE-INCOME-TAX-MYPE-REGIME-2026",
+      "category": "Third-category income tax",
+      "rule_type": "corporate_income_tax_scale",
+      "description": "Escala anual del Régimen MYPE Tributario (RMT): hasta 15 UIT sobre renta neta anual 10%; exceso de 15 UIT 29.5%.",
+      "proposed_value": [
+        {
+          "up_to_uit": 15,
+          "rate": 0.1
+        },
+        {
+          "above_uit": 15,
+          "rate": 0.295
+        }
+      ],
+      "value_unit": "progressive_annual_scale",
+      "reference_uit_value": 5500,
+      "reference_threshold_pen": 82500,
+      "effective_from": "2026-01-01",
+      "effective_to": "2026-12-31",
+      "applicability": "Solo si la empresa está acogida al RMT y cumple requisitos. S/ 82,500 equivale a 15 UIT de 2026; confirmar régimen y límites de acceso/permanencia.",
+      "source": {
+        "publisher": "SUNAT",
+        "title": "Tasas de impuesto — Régimen MYPE Tributario",
+        "url": "https://renta.sunat.gob.pe/empresas/tasas-de-impuesto",
+        "supplementary_url": "https://www.gob.pe/institucion/sunat/pages/6991-regimen-general-de-renta",
+        "legal_reference": "Normas del Régimen MYPE Tributario y Ley del Impuesto a la Renta; confirmar aplicación al contribuyente.",
+        "checked_on": "2026-12-02",
+        "evidence_note": "SUNAT publica 10% hasta 15 UIT y 29.5% sobre el exceso."
+      },
+      "status": "proposed_for_accountant_review",
+      "accountant_review": {
+        "decision": "pending",
+        "corrected_value": null,
+        "corrected_applicability": "",
+        "comments": "",
+        "reviewer": "",
+        "review_date": "",
+        "replacement_source_url": ""
+      }
+    },
+    {
+      "parameter_id": "PE-EXPORT-SERVICES-QUALIFICATION",
+      "category": "IGV / Export of services",
+      "rule_type": "export_service_qualification",
+      "description": "Servicio exportado requiere concurrentemente onerosidad, exportador domiciliado, usuario/beneficiario no domiciliado y uso/explotación/aprovechamiento fuera del Perú; documentar sustento y revisar registro cuando la modalidad lo exige.",
+      "proposed_value": "criteria_required_no_automatic_zero_rating",
+      "value_unit": "legal_criteria",
+      "effective_from": "current_law_to_be_revalidated",
+      "effective_to": null,
+      "applicability": "No marcar como exportación solo porque el cliente tenga dirección extranjera o pague en USD. Revisar beneficiario real, destino económico del servicio, contrato, evidencia de uso y reglas de inscripción al Registro de Exportadores de Servicios para el supuesto concreto.",
+      "source": {
+        "publisher": "SUNAT",
+        "title": "Exportación de Servicios",
+        "url": "https://emprender.sunat.gob.pe/principales-impuestos/impuesto-general-las-ventas-igv/exportacion-servicios",
+        "supplementary_url": "https://orientacion.sunat.gob.pe/11-exportacion-de-bienes-y-servicios",
+        "legal_reference": "TUO de la Ley del IGV, art. 33; R.S. 312-2017/SUNAT para Registro de Exportadores de Servicios.",
+        "checked_on": "2026-12-02",
+        "evidence_note": "SUNAT exige los requisitos concurrentes y distingue cuándo se requiere inscripción previa en el registro."
+      },
+      "status": "proposed_for_accountant_review",
+      "accountant_review": {
+        "decision": "pending",
+        "corrected_value": null,
+        "corrected_applicability": "",
+        "comments": "",
+        "reviewer": "",
+        "review_date": "",
+        "replacement_source_url": ""
+      }
+    },
+    {
+      "parameter_id": "PE-PCGE-CHART-VERSION",
+      "category": "Accounting",
+      "rule_type": "chart_of_accounts_reference",
+      "description": "Referencia contable de partida doble: Plan Contable General Empresarial Modificado 2019 publicado por MEF/CNC. Las cuentas analíticas/mapeos de Icónica requieren decisión del contador.",
+      "proposed_value": "PCGE_Modificado_2019",
+      "value_unit": "version_identifier",
+      "effective_from": "2019-01-01",
+      "effective_to": null,
+      "applicability": "Usar como base técnica configurable. Confirmar actualizaciones normativas posteriores, NIIF aplicable y política contable; no activar asientos automáticos sin mapear cada evento.",
+      "source": {
+        "publisher": "MEF / Consejo Normativo de Contabilidad",
+        "title": "Plan Contable General Empresarial Modificado 2019",
+        "url": "https://www.mef.gob.pe/es/consejo-normativo-de-contabilidad/pcge",
+        "supplementary_url": "https://www.mef.gob.pe/contenidos/conta_publ/documentac/PCGE_2019.pdf",
+        "legal_reference": "Resolución CNC Nº 002-2019-EF/30.",
+        "checked_on": "2026-12-02",
+        "evidence_note": "MEF mantiene en su portal el PCGE Modificado 2019. El contador debe confirmar su aplicación concreta y actualizaciones."
+      },
+      "status": "proposed_for_accountant_review",
+      "accountant_review": {
+        "decision": "pending",
+        "corrected_value": null,
+        "corrected_applicability": "",
+        "comments": "",
+        "reviewer": "",
+        "review_date": "",
+        "replacement_source_url": ""
+      }
+    },
+    {
+      "parameter_id": "PE-USD-FX-SOURCE-POLICY",
+      "category": "Foreign currency",
+      "rule_type": "exchange_rate_policy",
+      "description": "No existe un tipo de cambio fijo para todos los documentos y fechas. Cada documento/movimiento en USD debe almacenar tipo de cambio, fecha, fuente y finalidad contable/tributaria. El contador debe definir la política por evento.",
+      "proposed_value": "no_static_rate_manual_or_verified_daily_source_required",
+      "value_unit": "policy",
+      "effective_from": "2026-01-01",
+      "effective_to": null,
+      "applicability": "No precargar un valor PEN/USD fijo. Distinguir reconocimiento inicial, cierre/reexpresión y liquidación; validar el tipo de cambio y base aplicable.",
+      "source": {
+        "publisher": "SUNAT",
+        "title": "Índices y tasas / tipo de cambio",
+        "url": "https://www.sunat.gob.pe/indicestasas/",
+        "legal_reference": "Normas del Impuesto a la Renta y normativa contable aplicable a diferencias de cambio; confirmar criterio y tipo de cambio para cada caso.",
+        "checked_on": "2026-12-02",
+        "evidence_note": "El tipo de cambio es variable por fecha y finalidad; no se propone una tasa estática."
+      },
+      "status": "proposed_for_accountant_review",
+      "accountant_review": {
+        "decision": "pending",
+        "corrected_value": null,
+        "corrected_applicability": "",
+        "comments": "",
+        "reviewer": "",
+        "review_date": "",
+        "replacement_source_url": ""
+      }
+    }
+  ],
+  "package_review": {
+    "decision": "pending",
+    "reviewer": "",
+    "reviewed_on": "",
+    "overall_comments": "",
+    "company_regime_confirmed": "",
+    "company_exporter_registration_confirmed": "",
+    "activation_approved_by": "",
+    "activation_date": ""
+  }
+}
