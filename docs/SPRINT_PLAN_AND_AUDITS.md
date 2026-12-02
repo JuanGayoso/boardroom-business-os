@@ -66,7 +66,7 @@ Deliverables: authentication, permissioned multi-user access, secure approval, b
 
 **Acceptance gates:** green CI on updated head; JSON and CSV contain the same stable parameter IDs; accountant re-import preserves original proposed values separately from feedback; importing feedback never activates a tax rule.
 
-## Audit cadence
+NaN
 
 1. Record sprint scope and baseline commit.
 2. Write tests with each increment.

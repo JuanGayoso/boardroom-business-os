@@ -42,9 +42,20 @@
 - Latest full audit before this integrity fix: 33 tests collected, 32 passed and 1 failed because restore checked file size before SHA-256. The fix validates the digest first so tampered content is consistently rejected as an integrity failure; the updated head must pass CI before this sprint is signed off.
 - Regression tests cover CRM/proposal conversion, project milestone billing/cash settlement, agent workflows, tax feedback import, document preservation/deduplication and accounting journal balance/reversal.
 
+## D.1 Local management cockpit added
+
+- First Spanish browser cockpit served at `/` with no external JavaScript/CSS dependencies.
+- Summary cards for commercial opportunities, projects, pending documents and actions.
+- Executive panel to trigger the six functional-agent reviews and CEO synthesis, inspect prior runs, and query a registered specialist.
+- CRM panel to register a client and opportunity; pipeline table and commercial activity.
+- Project profitability view, cash view, open receivables/payables, cash transactions, document queue and file upload.
+- Regression test for cockpit route and package data inclusion.
+
+This is an initial internal cockpit, not a finished UX or secure multi-user system. The interaction layer calls the same local API and inherits its current permissions/security limitations.
+
 ## E. Important remaining gaps
 
-- Spanish graphical management cockpit and browser-based workflows; current interaction is through API/OpenAPI.
+- Full UX polish, role-aware navigation, multi-user workflows and integrated approval forms for the new local cockpit.
 - Authentication, role-based permissions and cryptographically meaningful approvals. Current reviewer/approver fields are names supplied in requests; not secure identity.
 - Automatic daily/weekly/monthly scheduler; workflows are user-triggered.
 - Specialist hand-off chains to executive agents, richer workflow builder, agent prompt/version management, model usage/cost tracking and substantive evaluation suite.

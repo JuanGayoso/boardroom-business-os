@@ -370,4 +370,4 @@ def test_local_dashboard_is_served_without_external_assets(tmp_path):
     assert response.status_code == 200
     assert "BoardRoom Business OS" in response.text
     assert "Ejecutar revisión semanal" in response.text
-    assert 'fetch("/' in response.text
+    assert 'fetch(path' in response.text
