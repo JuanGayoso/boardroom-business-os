@@ -2239,30 +2239,41 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="on_date debe usar YYYY-MM-DD.") from exc
         rows = connection.execute(
-            """SELECT a.code, a.name, a.account_class,
-                      SUM(CAST(jl.debit_pen AS NUMERIC)) AS debit_total,
-                      SUM(CAST(jl.credit_pen AS NUMERIC)) AS credit_total
+            """SELECT a.code, a.name, a.account_class, jl.debit_pen, jl.credit_pen
                FROM journal_lines jl
                JOIN journal_entries je ON je.id = jl.journal_entry_id
                JOIN accounts a ON a.id = jl.account_id
                WHERE je.status IN ('posted','reversed') AND je.entry_date <= ?
-               GROUP BY a.id, a.code, a.name, a.account_class
-               ORDER BY a.code""",
+               ORDER BY a.code, je.entry_date, je.entry_number, jl.line_number""",
             (on_date,),
         ).fetchall()
-        result = []
+        account_totals: dict[str, dict[str, Any]] = {}
         total_debit = Decimal("0")
         total_credit = Decimal("0")
         for row in rows:
-            debit = Decimal(str(row["debit_total"] or 0))
-            credit = Decimal(str(row["credit_total"] or 0))
-            net = debit - credit
+            bucket = account_totals.setdefault(row["code"], {
+                "account_code": row["code"],
+                "account_name": row["name"],
+                "account_class": row["account_class"],
+                "debit": Decimal("0"),
+                "credit": Decimal("0"),
+            })
+            debit = Decimal(row["debit_pen"])
+            credit = Decimal(row["credit_pen"])
+            bucket["debit"] += debit
+            bucket["credit"] += credit
             total_debit += debit
             total_credit += credit
+        result = []
+        for code in sorted(account_totals):
+            bucket = account_totals[code]
+            net = bucket["debit"] - bucket["credit"]
             result.append({
-                "account_code": row["code"], "account_name": row["name"],
-                "account_class": row["account_class"],
-                "debit_total_pen": str(debit), "credit_total_pen": str(credit),
+                "account_code": bucket["account_code"],
+                "account_name": bucket["account_name"],
+                "account_class": bucket["account_class"],
+                "debit_total_pen": str(bucket["debit"]),
+                "credit_total_pen": str(bucket["credit"]),
                 "net_debit_pen": str(max(net, Decimal("0"))),
                 "net_credit_pen": str(max(-net, Decimal("0"))),
             })
