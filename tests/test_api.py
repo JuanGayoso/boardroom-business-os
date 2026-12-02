@@ -371,3 +371,85 @@ def test_local_dashboard_is_served_without_external_assets(tmp_path):
     assert "BoardRoom Business OS" in response.text
     assert "Ejecutar revisión semanal" in response.text
     assert 'fetch(path' in response.text
+
+
+def test_bank_statement_csv_suggests_and_confirms_manual_match(tmp_path):
+    client = client_for(tmp_path)
+    account = client.post("/bank-accounts", json={
+        "bank_name": "Banco de prueba", "account_label": "Cuenta operativa",
+        "currency": "PEN", "account_last4": "1234"
+    })
+    assert account.status_code == 201
+    party = client.post("/parties", json={"kind": "client", "name": "Cliente cobro banco"}).json()
+    receivable = client.post("/financial-items", json={
+        "direction": "receivable", "party_id": party["id"],
+        "description": "Factura por diseño", "amount": "1250.00", "currency": "PEN"
+    }).json()
+    cash = client.post("/cash-transactions", json={
+        "direction": "receipt", "transaction_date": "2026-12-02",
+        "amount": "1250.00", "currency": "PEN", "reference": "OP-889"
+    }).json()
+    assert receivable["status"] == "open"
+    csv_bytes = (
+        "fecha;descripcion;importe;moneda;referencia\n"
+        "02/12/2026;Abono cliente;1250,00;PEN;OP-889\n"
+    ).encode("utf-8")
+    imported = client.post(
+        f"/bank-statements/import-csv?bank_account_id={account.json()['id']}&created_by=Tesoreria",
+        files={"file": ("estado.csv", csv_bytes, "text/csv")}
+    )
+    assert imported.status_code == 201
+    statement_id = imported.json()["id"]
+    assert imported.json()["line_count"] == 1
+    detail = client.get(f"/bank-statements/{statement_id}/reconciliation").json()
+    line_id = detail["lines"][0]["id"]
+    assert detail["summary"]["pending"] == 1
+    candidates = client.get(f"/bank-statement-lines/{line_id}/candidates")
+    assert candidates.status_code == 200
+    assert [x["id"] for x in candidates.json()] == [cash.json()["id"]]
+
+    matched = client.post(f"/bank-statement-lines/{line_id}/match", json={
+        "cash_transaction_id": cash.json()["id"], "matched_by": "Tesoreria",
+        "match_note": "Abono conciliado con referencia bancaria"
+    })
+    assert matched.status_code == 201
+    detail_after = client.get(f"/bank-statements/{statement_id}/reconciliation").json()
+    assert detail_after["summary"]["reconciled"] == 1
+    assert detail_after["summary"]["pending"] == 0
+
+    second_match = client.post(f"/bank-statement-lines/{line_id}/match", json={
+        "cash_transaction_id": cash.json()["id"], "matched_by": "Tesoreria"
+    })
+    assert second_match.status_code == 409
+
+
+def test_bank_reconciliation_rejects_currency_direction_and_duplicate_file(tmp_path):
+    client = client_for(tmp_path)
+    account = client.post("/bank-accounts", json={
+        "bank_name": "Banco Demo", "account_label": "Cuenta USD", "currency": "USD"
+    }).json()
+    cash = client.post("/cash-transactions", json={
+        "direction": "payment", "transaction_date": "2026-12-01",
+        "amount": "500.00", "currency": "USD"
+    }).json()
+    csv_bytes = (
+        "date,description,amount,currency,reference\n"
+        "2026-12-02,Incoming test,500.00,USD,REF-1\n"
+    ).encode("utf-8")
+    args = f"/bank-statements/import-csv?bank_account_id={account['id']}"
+    imported = client.post(args, files={"file": ("statement.csv", csv_bytes, "text/csv")})
+    assert imported.status_code == 201
+    line_id = client.get(f"/bank-statements/{imported.json()['id']}/reconciliation").json()["lines"][0]["id"]
+    mismatch = client.post(f"/bank-statement-lines/{line_id}/match", json={
+        "cash_transaction_id": cash.json()["id"], "matched_by": "Admin"
+    })
+    assert mismatch.status_code == 422
+    duplicate = client.post(args, files={"file": ("statement.csv", csv_bytes, "text/csv")})
+    assert duplicate.status_code == 409
+
+    wrong_currency = (
+        "date,description,amount,currency\n"
+        "2026-12-02,Cobro,100.00,PEN\n"
+    ).encode("utf-8")
+    rejected = client.post(args, files={"file": ("wrong.csv", wrong_currency, "text/csv")})
+    assert rejected.status_code == 422

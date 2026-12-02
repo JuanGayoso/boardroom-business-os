@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import io
 import json
 import os
 import sqlite3
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Literal
@@ -152,6 +153,19 @@ class CashTransactionCreate(BaseModel):
     reference: str | None = None
     bank_account_label: str | None = None
     allocations: list[CashAllocationInput] = Field(default_factory=list)
+
+
+class BankAccountCreate(BaseModel):
+    bank_name: str = Field(min_length=2, max_length=120)
+    account_label: str = Field(min_length=2, max_length=120)
+    currency: str = Field(min_length=3, max_length=3)
+    account_last4: str | None = Field(default=None, min_length=4, max_length=4)
+
+
+class BankStatementMatch(BaseModel):
+    cash_transaction_id: str
+    matched_by: str = Field(min_length=2, max_length=120)
+    match_note: str | None = None
 
 
 class MilestoneCreate(BaseModel):
@@ -706,7 +720,7 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
     @app.get("/export/json")
     def export_json(connection: sqlite3.Connection = DB):
         tables = ("parties", "opportunities", "contracts", "projects", "milestones", "documents",
-                  "financial_items", "cash_transactions", "payment_allocations", "time_entries",
+                  "financial_items", "cash_transactions", "payment_allocations", "bank_accounts", "bank_statements", "bank_statement_lines", "bank_reconciliation_matches", "time_entries",
                   "project_costs", "detraction_records", "fee_receipt_details",
                   "service_tax_assessments", "document_imports", "tax_rules", "tax_review_imports", "tax_review_import_items",
                   "agent_runs", "agent_task_runs", "company_memory", "decisions", "action_items", "proposals",
@@ -859,6 +873,294 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
             "SELECT * FROM cash_transactions ORDER BY transaction_date DESC, created_at DESC"
         ).fetchall()
         return [dict(row) for row in rows]
+
+
+    @app.post("/bank-accounts", status_code=201)
+    def create_bank_account(payload: BankAccountCreate, connection: sqlite3.Connection = DB):
+        account_id = _id()
+        try:
+            with connection:
+                connection.execute(
+                    """INSERT INTO bank_accounts
+                       (id, bank_name, account_label, currency, account_last4)
+                       VALUES (?, ?, ?, ?, ?)""",
+                    (account_id, payload.bank_name.strip(), payload.account_label.strip(),
+                     payload.currency.upper(), payload.account_last4),
+                )
+                _audit(connection, "local-user", "bank_account.created", "bank_account",
+                       account_id, {"currency": payload.currency.upper()})
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="La cuenta bancaria ya existe o los datos no son válidos.") from exc
+        return dict(connection.execute(
+            "SELECT * FROM bank_accounts WHERE id = ?", (account_id,)
+        ).fetchone())
+
+    @app.get("/bank-accounts")
+    def list_bank_accounts(connection: sqlite3.Connection = DB):
+        return [dict(row) for row in connection.execute(
+            "SELECT * FROM bank_accounts WHERE active = 1 ORDER BY bank_name, account_label"
+        ).fetchall()]
+
+    @app.post("/bank-statements/import-csv", status_code=201)
+    async def import_bank_statement_csv(
+        bank_account_id: str,
+        file: UploadFile = File(...),
+        created_by: str = Query(default="local-user", min_length=2, max_length=120),
+        connection: sqlite3.Connection = DB,
+    ):
+        account = connection.execute(
+            "SELECT * FROM bank_accounts WHERE id = ? AND active = 1", (bank_account_id,)
+        ).fetchone()
+        if not account:
+            raise HTTPException(status_code=404, detail="Cuenta bancaria no encontrada.")
+        raw = await file.read(10 * 1024 * 1024 + 1)
+        if not raw:
+            raise HTTPException(status_code=422, detail="El archivo CSV está vacío.")
+        if len(raw) > 10 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="El CSV supera el límite de 10 MB.")
+        filename = (file.filename or "bank-statement.csv").replace("\\", "/").split("/")[-1][:180]
+        if not filename.lower().endswith(".csv"):
+            raise HTTPException(status_code=415, detail="La conciliación requiere un archivo .csv.")
+        digest = hashlib.sha256(raw).hexdigest()
+        duplicate = connection.execute(
+            "SELECT id FROM bank_statements WHERE bank_account_id = ? AND sha256 = ?",
+            (bank_account_id, digest),
+        ).fetchone()
+        if duplicate:
+            raise HTTPException(status_code=409, detail={
+                "message": "Este estado de cuenta ya fue importado.",
+                "statement_id": duplicate["id"],
+            })
+        try:
+            csv_text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise HTTPException(status_code=422, detail="El CSV debe estar codificado en UTF-8.") from exc
+        try:
+            dialect = csv.Sniffer().sniff(csv_text[:4096], delimiters=",;\t|")
+            reader = csv.DictReader(io.StringIO(csv_text), dialect=dialect)
+        except csv.Error:
+            sample = csv_text.splitlines()[0] if csv_text.splitlines() else ""
+            delimiter = ";" if sample.count(";") > sample.count(",") else ","
+            reader = csv.DictReader(io.StringIO(csv_text), delimiter=delimiter)
+        if not reader.fieldnames:
+            raise HTTPException(status_code=422, detail="El CSV no contiene encabezados.")
+
+        def normalize_header(value: str) -> str:
+            return "".join(ch.lower() for ch in str(value).strip() if ch.isalnum())
+
+        normalized = {normalize_header(name): name for name in reader.fieldnames if name}
+        aliases = {
+            "date": ("date", "fecha", "transactiondate", "fechaoperacion", "fechamovimiento"),
+            "description": ("description", "descripcion", "glosa", "memo", "detalle", "concepto"),
+            "amount": ("amount", "importe", "monto", "transactionamount", "importeoperacion"),
+            "currency": ("currency", "moneda", "currencycode"),
+            "reference": ("reference", "referencia", "numerooperacion", "operacion", "idoperacion"),
+        }
+        columns = {key: next((normalized[o] for o in options if o in normalized), None)
+                   for key, options in aliases.items()}
+        missing = [key for key in ("date", "description", "amount") if not columns[key]]
+        if missing:
+            raise HTTPException(status_code=422, detail={
+                "message": "Faltan columnas obligatorias en el CSV.",
+                "required_fields": ["fecha/date", "descripcion/description", "importe/amount"],
+                "missing": missing,
+            })
+
+        parsed_lines = []
+        date_formats = ("%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d")
+        for line_no, row in enumerate(reader, start=2):
+            if not any(str(value or "").strip() for value in row.values()):
+                continue
+            try:
+                raw_date = str(row.get(columns["date"], "")).strip()
+                try:
+                    txn_date = date.fromisoformat(raw_date)
+                except ValueError:
+                    txn_date = None
+                    for fmt in date_formats:
+                        try:
+                            txn_date = datetime.strptime(raw_date, fmt).date()
+                            break
+                        except ValueError:
+                            continue
+                    if txn_date is None:
+                        raise ValueError("fecha no reconocida")
+                raw_amount = str(row.get(columns["amount"], "")).strip().replace(" ", "")
+                if "," in raw_amount and "." in raw_amount:
+                    if raw_amount.rfind(",") > raw_amount.rfind("."):
+                        raw_amount = raw_amount.replace(".", "").replace(",", ".")
+                    else:
+                        raw_amount = raw_amount.replace(",", "")
+                elif "," in raw_amount:
+                    raw_amount = raw_amount.replace(",", ".")
+                amount = Decimal(raw_amount)
+                if not amount.is_finite() or amount == 0:
+                    raise ValueError("importe debe ser distinto de cero y finito")
+                currency_value = (
+                    str(row.get(columns["currency"], account["currency"])).strip().upper()
+                    if columns["currency"] else account["currency"]
+                )
+                if currency_value != account["currency"]:
+                    raise ValueError(f"moneda {currency_value} distinta a la cuenta {account['currency']}")
+                description = str(row.get(columns["description"], "")).strip() or "Movimiento bancario"
+                reference = str(row.get(columns["reference"], "")).strip() if columns["reference"] else ""
+                parsed_lines.append({
+                    "line_number": line_no, "transaction_date": txn_date.isoformat(),
+                    "description": description[:500], "reference": reference[:120] or None,
+                    "signed_amount": str(amount), "currency": currency_value,
+                })
+            except (ValueError, InvalidOperation) as exc:
+                raise HTTPException(status_code=422, detail=f"Fila {line_no}: {exc}") from exc
+        if not parsed_lines:
+            raise HTTPException(status_code=422, detail="El CSV no contiene movimientos válidos.")
+
+        statement_id = _id()
+        storage_filename = f"bank-statement-{statement_id}.csv"
+        storage_path = app.state.document_vault / storage_filename
+        try:
+            storage_path.write_bytes(raw)
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail="No se pudo guardar el CSV original.") from exc
+        dates = [date.fromisoformat(item["transaction_date"]) for item in parsed_lines]
+        try:
+            with connection:
+                connection.execute(
+                    """INSERT INTO bank_statements
+                       (id, bank_account_id, original_filename, sha256, storage_filename,
+                        statement_date_from, statement_date_to, line_count, created_by)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (statement_id, bank_account_id, filename, digest, storage_filename,
+                     min(dates).isoformat(), max(dates).isoformat(), len(parsed_lines), created_by),
+                )
+                for line in parsed_lines:
+                    connection.execute(
+                        """INSERT INTO bank_statement_lines
+                           (id, statement_id, line_number, transaction_date, description,
+                            reference, signed_amount, currency)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (_id(), statement_id, line["line_number"], line["transaction_date"],
+                         line["description"], line["reference"], line["signed_amount"], line["currency"]),
+                    )
+                _audit(connection, created_by, "bank_statement.imported", "bank_statement",
+                       statement_id, {"line_count": len(parsed_lines), "sha256": digest})
+        except sqlite3.IntegrityError as exc:
+            storage_path.unlink(missing_ok=True)
+            raise HTTPException(status_code=409, detail="No se pudo registrar el estado de cuenta duplicado.") from exc
+        return {
+            "id": statement_id, "bank_account_id": bank_account_id,
+            "original_filename": filename, "sha256": digest,
+            "line_count": len(parsed_lines), "statement_date_from": min(dates).isoformat(),
+            "statement_date_to": max(dates).isoformat(),
+            "status": "pending_reconciliation",
+        }
+
+    @app.get("/bank-statements")
+    def list_bank_statements(connection: sqlite3.Connection = DB):
+        rows = connection.execute(
+            """SELECT s.*, a.bank_name, a.account_label, a.currency AS account_currency
+               FROM bank_statements s JOIN bank_accounts a ON a.id = s.bank_account_id
+               ORDER BY s.created_at DESC"""
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    @app.get("/bank-statements/{statement_id}/reconciliation")
+    def get_bank_reconciliation(statement_id: str, connection: sqlite3.Connection = DB):
+        statement = connection.execute(
+            "SELECT * FROM bank_statements WHERE id = ?", (statement_id,)
+        ).fetchone()
+        if not statement:
+            raise HTTPException(status_code=404, detail="Estado de cuenta no encontrado.")
+        counts = connection.execute(
+            """SELECT reconciliation_status, COUNT(*) AS count
+               FROM bank_statement_lines WHERE statement_id = ?
+               GROUP BY reconciliation_status""",
+            (statement_id,),
+        ).fetchall()
+        summary = {row["reconciliation_status"]: row["count"] for row in counts}
+        lines = connection.execute(
+            """SELECT l.*, m.cash_transaction_id, m.matched_by, m.matched_at, m.match_note
+               FROM bank_statement_lines l
+               LEFT JOIN bank_reconciliation_matches m ON m.statement_line_id = l.id
+               WHERE l.statement_id = ? ORDER BY l.line_number""",
+            (statement_id,),
+        ).fetchall()
+        return {
+            "statement": dict(statement),
+            "summary": {"total": statement["line_count"], "pending": summary.get("pending", 0),
+                        "reconciled": summary.get("reconciled", 0), "ignored": summary.get("ignored", 0)},
+            "lines": [dict(row) for row in lines],
+        }
+
+    @app.get("/bank-statement-lines/{line_id}/candidates")
+    def get_bank_match_candidates(line_id: str, connection: sqlite3.Connection = DB):
+        line = connection.execute(
+            "SELECT * FROM bank_statement_lines WHERE id = ?", (line_id,)
+        ).fetchone()
+        if not line:
+            raise HTTPException(status_code=404, detail="Movimiento bancario no encontrado.")
+        if line["reconciliation_status"] != "pending":
+            raise HTTPException(status_code=409, detail="El movimiento ya fue conciliado o ignorado.")
+        amount = abs(Decimal(line["signed_amount"]))
+        direction = "receipt" if Decimal(line["signed_amount"]) > 0 else "payment"
+        rows = connection.execute(
+            """SELECT ct.* FROM cash_transactions ct
+               LEFT JOIN bank_reconciliation_matches m ON m.cash_transaction_id = ct.id
+               WHERE m.id IS NULL AND ct.currency = ? AND ct.direction = ?
+                 AND CAST(ct.amount AS NUMERIC) = CAST(? AS NUMERIC)
+                 AND date(ct.transaction_date) BETWEEN date(?, '-7 day') AND date(?, '+7 day')
+               ORDER BY ABS(julianday(ct.transaction_date) - julianday(?)), ct.created_at DESC
+               LIMIT 20""",
+            (line["currency"], direction, str(amount), line["transaction_date"],
+             line["transaction_date"], line["transaction_date"]),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    @app.post("/bank-statement-lines/{line_id}/match", status_code=201)
+    def match_bank_statement_line(line_id: str, payload: BankStatementMatch,
+                                  connection: sqlite3.Connection = DB):
+        line = connection.execute(
+            "SELECT * FROM bank_statement_lines WHERE id = ?", (line_id,)
+        ).fetchone()
+        if not line:
+            raise HTTPException(status_code=404, detail="Movimiento bancario no encontrado.")
+        if line["reconciliation_status"] != "pending":
+            raise HTTPException(status_code=409, detail="El movimiento bancario ya no está pendiente.")
+        cash = connection.execute(
+            "SELECT * FROM cash_transactions WHERE id = ?", (payload.cash_transaction_id,)
+        ).fetchone()
+        if not cash:
+            raise HTTPException(status_code=404, detail="Movimiento de caja no encontrado.")
+        expected_direction = "receipt" if Decimal(line["signed_amount"]) > 0 else "payment"
+        if cash["direction"] != expected_direction:
+            raise HTTPException(status_code=422, detail="El signo del movimiento no coincide con cobro/pago.")
+        if cash["currency"] != line["currency"]:
+            raise HTTPException(status_code=422, detail="La moneda del movimiento no coincide.")
+        if Decimal(cash["amount"]) != abs(Decimal(line["signed_amount"])):
+            raise HTTPException(status_code=422, detail="El importe no coincide exactamente.")
+        bank_date = date.fromisoformat(line["transaction_date"])
+        cash_date = date.fromisoformat(cash["transaction_date"])
+        if abs((bank_date - cash_date).days) > 7:
+            raise HTTPException(status_code=422, detail="La fecha está fuera de la ventana de conciliación de siete días.")
+        match_id = _id()
+        try:
+            with connection:
+                connection.execute(
+                    """INSERT INTO bank_reconciliation_matches
+                       (id, statement_line_id, cash_transaction_id, matched_by, match_note)
+                       VALUES (?, ?, ?, ?, ?)""",
+                    (match_id, line_id, cash["id"], payload.matched_by, payload.match_note),
+                )
+                connection.execute(
+                    "UPDATE bank_statement_lines SET reconciliation_status = 'reconciled' WHERE id = ?",
+                    (line_id,),
+                )
+                _audit(connection, payload.matched_by, "bank_statement_line.reconciled",
+                       "bank_statement_line", line_id,
+                       {"cash_transaction_id": cash["id"], "match_id": match_id})
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="El movimiento de caja o banco ya fue conciliado.") from exc
+        return {"id": match_id, "statement_line_id": line_id,
+                "cash_transaction_id": cash["id"], "status": "reconciled"}
 
     @app.post("/projects/{project_id}/milestones", status_code=201)
     def create_milestone(project_id: str, payload: MilestoneCreate,

@@ -531,7 +531,61 @@ CREATE INDEX IF NOT EXISTS idx_document_imports_sha ON document_imports(sha256);
 
 
 def database_path() -> Path:
-    """Resolve the configured local database path."""
+    """Resolve the configured local database path.
+CREATE TABLE IF NOT EXISTS bank_accounts (
+    id TEXT PRIMARY KEY,
+    bank_name TEXT NOT NULL,
+    account_label TEXT NOT NULL,
+    currency TEXT NOT NULL CHECK (length(currency) = 3),
+    account_last4 TEXT,
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    UNIQUE(bank_name, account_label, currency)
+);
+
+CREATE TABLE IF NOT EXISTS bank_statements (
+    id TEXT PRIMARY KEY,
+    bank_account_id TEXT NOT NULL REFERENCES bank_accounts(id),
+    original_filename TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    storage_filename TEXT NOT NULL UNIQUE,
+    statement_date_from TEXT NOT NULL,
+    statement_date_to TEXT NOT NULL,
+    line_count INTEGER NOT NULL CHECK (line_count > 0),
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    UNIQUE(bank_account_id, sha256)
+);
+CREATE INDEX IF NOT EXISTS idx_bank_statements_account ON bank_statements(bank_account_id, created_at);
+
+CREATE TABLE IF NOT EXISTS bank_statement_lines (
+    id TEXT PRIMARY KEY,
+    statement_id TEXT NOT NULL REFERENCES bank_statements(id) ON DELETE CASCADE,
+    line_number INTEGER NOT NULL,
+    transaction_date TEXT NOT NULL,
+    description TEXT NOT NULL,
+    reference TEXT,
+    signed_amount TEXT NOT NULL,
+    currency TEXT NOT NULL CHECK (length(currency) = 3),
+    reconciliation_status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (reconciliation_status IN ('pending', 'reconciled', 'ignored')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    UNIQUE(statement_id, line_number),
+    CHECK (CAST(signed_amount AS NUMERIC) != 0)
+);
+CREATE INDEX IF NOT EXISTS idx_bank_statement_lines_match
+    ON bank_statement_lines(currency, reconciliation_status, transaction_date);
+
+CREATE TABLE IF NOT EXISTS bank_reconciliation_matches (
+    id TEXT PRIMARY KEY,
+    statement_line_id TEXT NOT NULL UNIQUE REFERENCES bank_statement_lines(id),
+    cash_transaction_id TEXT NOT NULL UNIQUE REFERENCES cash_transactions(id),
+    matched_by TEXT NOT NULL,
+    match_note TEXT,
+    matched_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+"""
     return Path(os.environ.get("BBOS_DB_PATH", "data/boardroom.sqlite3")).expanduser()
 
 
