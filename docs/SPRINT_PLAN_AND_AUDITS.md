@@ -19,9 +19,11 @@ Delivered: documentation, MIT license, local Python/FastAPI/SQLite application, 
 
 ## Sprint 1 — virtual executive team foundation
 
-**Objective:** execute a coordinated business workflow with real agent roles and auditable outputs.
+**Delivered in this branch:** versioned registry for CEO/CFO/COO/CMO/PMO/CLO/CTO and specialist catalogue; environment-configured OpenAI-compatible provider; role-scoped company snapshot; parallel six-executive analysis; CEO synthesis dependency; persisted run/task outputs; failure-state handling; deterministic mock-provider tests.
 
-Deliverables: versioned registry for CEO/CFO/COO/CMO/PMO/CLO/CTO; configurable model provider; workflow runner with sequential/parallel dependencies; weekly company review; persisted agent tasks; deterministic mock-provider tests.
+**Audit result:** after the first failed run exposed a SQLite cross-thread connection error, connections were adjusted for request-scoped async access and regression tests were added for executive failure, CEO synthesis failure and approved-memory filtering. CI results are being tracked by the branch workflow. The run is user-triggered; no scheduler is implemented.
+
+**Remaining:** prompt/version evaluation suite, usage/cost capture, autonomous recurring schedule and specialist consultation endpoint.
 
 Audit gates: least-privilege context; CEO synthesis waits for required reports; failures visible; no financial write access; provider secrets never logged.
 
