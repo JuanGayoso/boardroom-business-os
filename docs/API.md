@@ -1,0 +1,73 @@
+# API reference (0.1.0)
+
+Base URL: `http://127.0.0.1:8000`. Interactive OpenAPI documentation: `/docs`.
+
+## Master data and CRM
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/parties` | Create client, supplier, professional or other party |
+| GET | `/parties` | List active parties |
+| POST | `/opportunities` | Create commercial opportunity |
+| GET | `/opportunities` | List opportunities by status |
+| GET | `/reports/pipeline` | Open weighted pipeline, grouped by currency |
+| POST | `/opportunities/{id}/convert` | Convert open opportunity to contract and project |
+
+## Documents and tax review
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/documents/manual` | Register a document as needs_review |
+| POST | `/documents/parse-xml` | Parse a supported basic UBL XML into a non-persisted review draft |
+| GET | `/documents` | List documents |
+| POST | `/documents/{id}/approve` | Mark document as reviewed (reviewer name is not authenticated) |
+| POST | `/documents/{id}/service-tax-assessment` | Record local/export/exempt/inaffected classification for review |
+| POST | `/service-tax-assessments/{id}/review` | Record reviewer decision |
+| POST | `/documents/{id}/detraction` | Record manually reviewed SPOT/detracción assessment |
+| POST | `/detractions/{id}/deposit` | Record BN deposit reference and amount |
+| POST | `/documents/{id}/fee-receipt-details` | Record gross/withheld/net values for a receipt for fees |
+| POST | `/tax/rules` | Create an inactive draft tax rule |
+| POST | `/tax/rules/{id}/approve` | Activate after source/date/reviewer metadata is supplied |
+| GET | `/tax/rules/active` | Retrieve approved rules effective on a date |
+
+## Projects and treasury
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/projects/{id}/milestones` | Add project fee/delivery milestone |
+| POST | `/projects/{id}/time-entries` | Register hours (pending approval) |
+| POST | `/time-entries/{id}/approve` | Approve hours for internal cost reporting |
+| POST | `/projects/{id}/costs` | Register direct project cost (pending approval) |
+| POST | `/project-costs/{id}/approve` | Approve a project cost |
+| POST | `/financial-items` | Create receivable or payable |
+| GET | `/financial-items` | List receivables/payables |
+| POST | `/cash-transactions` | Record receipt/payment and allocate partial settlements |
+| GET | `/cash-transactions` | List recorded cash movements |
+| GET | `/reports/cash-forecast` | Show open items, weighted pipeline and recorded cash separately |
+| GET | `/reports/project-profitability` | Preliminary contract-fee-less-approved-direct-cost indicator |
+| GET | `/export/json` | Export implemented tables as an interchange snapshot |
+
+## Example: create client and opportunity
+
+```bash
+curl -X POST http://127.0.0.1:8000/parties \
+  -H "Content-Type: application/json" \
+  -d '{"kind":"client","name":"Cliente de demostración","country_code":"PE"}'
+```
+
+Use the returned party `id`:
+
+```bash
+curl -X POST http://127.0.0.1:8000/opportunities \
+  -H "Content-Type: application/json" \
+  -d '{"party_id":"PASTE_PARTY_ID","name":"Diseño de edificio","fee_amount":"85000.00","currency":"PEN","probability":"0.35","service_line":"Arquitectura"}'
+```
+
+## Important semantics
+
+- Currency is mandatory on monetary records. Amounts are transmitted as decimal strings; do not send JavaScript floating-point calculations as the source of truth.
+- Pipeline is only for open opportunities. Converting an opportunity to won removes it from the open pipeline and creates a contract/project.
+- Open receivables/payables, probability-weighted pipeline and recorded cash are reported as separate lifecycle views; do not add them together as if they were the same income.
+- Documents and XML parse results are review-required. XML parsing does not validate the complete SUNAT profile, digital signature or tax classification.
+- Tax rule records are drafts by default. Service tax decisions, detracción amounts and fourth-category withholding values are manually recorded and need professional validation.
+- Current API has no authentication, authorization or CSRF layer. Keep it bound to localhost and do not expose it to a network.
