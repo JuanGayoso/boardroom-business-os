@@ -12,6 +12,7 @@ from urllib.request import Request, urlopen
 import uvicorn
 
 from .database import database_path, initialize
+from .backup import create_backup, restore_backup
 
 
 def _decode_csv_value(value: str | None):
@@ -146,6 +147,13 @@ def main() -> None:
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", default=8000, type=int)
 
+    backup = subparsers.add_parser("backup", help="Create a verified database + document-vault backup")
+    backup.add_argument("file", type=Path, help="Destination .zip archive")
+
+    restore = subparsers.add_parser("restore", help="Verify and restore a backup into a separate directory")
+    restore.add_argument("file", type=Path, help="Source .zip archive")
+    restore.add_argument("--target-dir", required=True, type=Path, help="New or empty destination directory")
+
     accountant = subparsers.add_parser(
         "import-accountant-review",
         help="Import an accountant-reviewed JSON or CSV tax baseline (does not activate rules)",
@@ -164,6 +172,12 @@ def main() -> None:
         if args.host not in ("127.0.0.1", "localhost", "::1"):
             parser.error("Por seguridad, la primera versión solo permite escuchar en localhost.")
         uvicorn.run("boardroom_business_os.api:app", host=args.host, port=args.port, reload=False)
+    elif args.command == "backup":
+        result = create_backup(args.file)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    elif args.command == "restore":
+        result = restore_backup(args.file, args.target_dir)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
     elif args.command == "import-accountant-review":
         import_accountant_review(args.file, args.api_url, args.imported_by, args.baseline)
 
