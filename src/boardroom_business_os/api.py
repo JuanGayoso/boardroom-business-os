@@ -273,6 +273,76 @@ class SpecialistConsultRequest(BaseModel):
     data_cutoff: str | None = None
 
 
+
+
+class ProposalCreate(BaseModel):
+    fee_amount: str | None = None
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    proposal_code: str | None = None
+    scope_text: str | None = None
+    assumptions_text: str | None = None
+    exclusions_text: str | None = None
+
+
+class ProposalStatusUpdate(BaseModel):
+    status: Literal["submitted", "rejected", "withdrawn", "superseded"]
+    decided_at: str | None = None
+    win_loss_reason: str | None = None
+
+
+class ProposalAcceptConvert(BaseModel):
+    project_name: str = Field(min_length=2, max_length=200)
+    signed_date: str | None = None
+    fee_model: Literal["fixed", "milestone", "time_and_materials", "progress", "mixed"] = "milestone"
+
+
+class CRMActivityCreate(BaseModel):
+    party_id: str | None = None
+    opportunity_id: str | None = None
+    project_id: str | None = None
+    activity_type: Literal["call", "meeting", "email", "site_visit", "proposal", "follow_up", "note", "other"]
+    occurred_at: str
+    summary: str = Field(min_length=3, max_length=5000)
+    owner: str = Field(min_length=2, max_length=120)
+    next_action: str | None = None
+    next_action_due: str | None = None
+
+
+class ContractChangeCreate(BaseModel):
+    description: str = Field(min_length=5, max_length=3000)
+    amount_delta: str
+    currency: str = Field(min_length=3, max_length=3)
+    requested_date: str | None = None
+
+
+class ContractChangeReview(BaseModel):
+    reviewer: str = Field(min_length=2, max_length=120)
+    decision: Literal["approved", "rejected"]
+
+
+class ContractChangeSign(BaseModel):
+    signed_by: str = Field(min_length=2, max_length=120)
+    signed_date: str
+
+
+class MilestoneStatusUpdate(BaseModel):
+    status: Literal["in_progress", "accepted", "cancelled"]
+
+
+class FXRateCreate(BaseModel):
+    from_currency: str = Field(min_length=3, max_length=3)
+    to_currency: str = Field(min_length=3, max_length=3)
+    rate_date: str
+    rate: str
+    rate_type: Literal["accounting", "tax", "transaction", "closing", "custom"]
+    source: str = Field(min_length=3, max_length=500)
+
+
+class FXRateReview(BaseModel):
+    reviewer: str = Field(min_length=2, max_length=120)
+    decision: Literal["approved", "rejected"]
+
+
 def create_app(db_path: str | Path | None = None) -> FastAPI:
     resolved_path = Path(db_path) if db_path is not None else database_path()
     initialize(resolved_path)
@@ -1428,6 +1498,411 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
             result["items"].append(item)
         result["rules_activated"] = False
         return result
+
+
+
+    @app.post("/opportunities/{opportunity_id}/proposals", status_code=201)
+    def create_proposal(opportunity_id: str, payload: ProposalCreate,
+                        connection: sqlite3.Connection = DB):
+        opportunity = connection.execute(
+            "SELECT * FROM opportunities WHERE id = ?", (opportunity_id,)
+        ).fetchone()
+        if not opportunity:
+            raise HTTPException(status_code=404, detail="Oportunidad no encontrada.")
+        if opportunity["status"] != "open":
+            raise HTTPException(status_code=409, detail="Solo se crean propuestas para oportunidades abiertas.")
+        amount = _decimal(payload.fee_amount or opportunity["fee_amount"], "fee_amount", minimum=Decimal("0"))
+        currency = (payload.currency or opportunity["currency"]).upper()
+        version = connection.execute(
+            "SELECT COALESCE(MAX(version), 0) + 1 AS next_version FROM proposals WHERE opportunity_id = ?",
+            (opportunity_id,),
+        ).fetchone()["next_version"]
+        proposal_id = _id()
+        with connection:
+            connection.execute(
+                """INSERT INTO proposals
+                   (id, opportunity_id, version, proposal_code, fee_amount, currency,
+                    scope_text, assumptions_text, exclusions_text)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (proposal_id, opportunity_id, version, payload.proposal_code, str(amount), currency,
+                 payload.scope_text, payload.assumptions_text, payload.exclusions_text),
+            )
+            _audit(connection, "local-user", "proposal.created", "proposal", proposal_id,
+                   {"version": version, "opportunity_id": opportunity_id})
+        return dict(connection.execute("SELECT * FROM proposals WHERE id = ?", (proposal_id,)).fetchone())
+
+    @app.get("/proposals")
+    def list_proposals(opportunity_id: str | None = None, status: str | None = None,
+                       connection: sqlite3.Connection = DB):
+        clauses, params = [], []
+        if opportunity_id:
+            clauses.append("opportunity_id = ?")
+            params.append(opportunity_id)
+        if status:
+            clauses.append("status = ?")
+            params.append(status)
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        rows = connection.execute(
+            "SELECT * FROM proposals" + where + " ORDER BY opportunity_id, version DESC", params
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    @app.post("/proposals/{proposal_id}/status")
+    def update_proposal_status(proposal_id: str, payload: ProposalStatusUpdate,
+                               connection: sqlite3.Connection = DB):
+        proposal = connection.execute("SELECT * FROM proposals WHERE id = ?", (proposal_id,)).fetchone()
+        if not proposal:
+            raise HTTPException(status_code=404, detail="Propuesta no encontrada.")
+        allowed = {
+            "draft": {"submitted", "withdrawn"},
+            "submitted": {"rejected", "withdrawn", "superseded"},
+        }
+        if payload.status not in allowed.get(proposal["status"], set()):
+            raise HTTPException(status_code=409, detail="Transición de propuesta no permitida.")
+        decided_at = payload.decided_at
+        if decided_at:
+            try:
+                date.fromisoformat(decided_at)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail="decided_at debe usar YYYY-MM-DD.") from exc
+        if payload.status == "submitted":
+            decided_at = None
+        with connection:
+            connection.execute(
+                """UPDATE proposals SET status = ?,
+                   submitted_at = CASE WHEN ? = 'submitted' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE submitted_at END,
+                   decided_at = ?, win_loss_reason = ? WHERE id = ?""",
+                (payload.status, payload.status, decided_at, payload.win_loss_reason, proposal_id),
+            )
+            _audit(connection, "local-user", "proposal.status_changed", "proposal", proposal_id,
+                   {"status": payload.status})
+        return dict(connection.execute("SELECT * FROM proposals WHERE id = ?", (proposal_id,)).fetchone())
+
+    @app.post("/proposals/{proposal_id}/accept-and-convert", status_code=201)
+    def accept_proposal_and_convert(proposal_id: str, payload: ProposalAcceptConvert,
+                                    connection: sqlite3.Connection = DB):
+        proposal = connection.execute("SELECT * FROM proposals WHERE id = ?", (proposal_id,)).fetchone()
+        if not proposal:
+            raise HTTPException(status_code=404, detail="Propuesta no encontrada.")
+        if proposal["status"] != "submitted":
+            raise HTTPException(status_code=409, detail="Solo se puede adjudicar una propuesta enviada.")
+        opportunity = connection.execute(
+            "SELECT * FROM opportunities WHERE id = ?", (proposal["opportunity_id"],)
+        ).fetchone()
+        if not opportunity or opportunity["status"] != "open":
+            raise HTTPException(status_code=409, detail="La oportunidad ya no está abierta.")
+        if payload.signed_date:
+            try:
+                date.fromisoformat(payload.signed_date)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail="signed_date debe usar YYYY-MM-DD.") from exc
+        contract_id, project_id = _id(), _id()
+        try:
+            with connection:
+                connection.execute(
+                    """INSERT INTO contracts
+                       (id, opportunity_id, party_id, signed_amount, currency, signed_date, fee_model)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (contract_id, opportunity["id"], opportunity["party_id"],
+                     proposal["fee_amount"], proposal["currency"], payload.signed_date, payload.fee_model),
+                )
+                connection.execute(
+                    "INSERT INTO projects(id, contract_id, name) VALUES (?, ?, ?)",
+                    (project_id, contract_id, payload.project_name),
+                )
+                connection.execute(
+                    "UPDATE opportunities SET status = 'won' WHERE id = ?", (opportunity["id"],)
+                )
+                connection.execute(
+                    """UPDATE proposals SET status = 'superseded'
+                       WHERE opportunity_id = ? AND id <> ? AND status IN ('draft','submitted')""",
+                    (opportunity["id"], proposal_id),
+                )
+                connection.execute(
+                    """UPDATE proposals SET status = 'accepted',
+                       decided_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                       WHERE id = ?""",
+                    (proposal_id,),
+                )
+                _audit(connection, "local-user", "proposal.awarded_and_converted",
+                       "proposal", proposal_id,
+                       {"contract_id": contract_id, "project_id": project_id})
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="No se pudo convertir la propuesta.") from exc
+        return {"proposal_id": proposal_id, "opportunity_id": opportunity["id"],
+                "contract_id": contract_id, "project_id": project_id, "status": "converted"}
+
+    @app.post("/crm/activities", status_code=201)
+    def create_crm_activity(payload: CRMActivityCreate,
+                             connection: sqlite3.Connection = DB):
+        if not any((payload.party_id, payload.opportunity_id, payload.project_id)):
+            raise HTTPException(status_code=422, detail="Vincula la actividad a un cliente, oportunidad o proyecto.")
+        for field_name, table, value in (
+            ("party_id", "parties", payload.party_id),
+            ("opportunity_id", "opportunities", payload.opportunity_id),
+            ("project_id", "projects", payload.project_id),
+        ):
+            if value and not connection.execute(f"SELECT 1 FROM {table} WHERE id = ?", (value,)).fetchone():
+                raise HTTPException(status_code=404, detail=f"{field_name} no encontrado.")
+        for date_field, date_value in (("occurred_at", payload.occurred_at), ("next_action_due", payload.next_action_due)):
+            if date_value:
+                try:
+                    date.fromisoformat(date_value[:10])
+                except ValueError as exc:
+                    raise HTTPException(status_code=422, detail=f"{date_field} debe comenzar con YYYY-MM-DD.") from exc
+        activity_id = _id()
+        with connection:
+            connection.execute(
+                """INSERT INTO crm_activities
+                   (id, party_id, opportunity_id, project_id, activity_type, occurred_at,
+                    summary, owner, next_action, next_action_due)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (activity_id, payload.party_id, payload.opportunity_id, payload.project_id,
+                 payload.activity_type, payload.occurred_at, payload.summary, payload.owner,
+                 payload.next_action, payload.next_action_due),
+            )
+            _audit(connection, payload.owner, "crm_activity.created", "crm_activity", activity_id)
+        return dict(connection.execute("SELECT * FROM crm_activities WHERE id = ?", (activity_id,)).fetchone())
+
+    @app.get("/crm/activities")
+    def list_crm_activities(opportunity_id: str | None = None, project_id: str | None = None,
+                             party_id: str | None = None, status: str | None = None,
+                             connection: sqlite3.Connection = DB):
+        clauses, params = [], []
+        for key, value in (("opportunity_id", opportunity_id), ("project_id", project_id),
+                           ("party_id", party_id), ("status", status)):
+            if value:
+                clauses.append(f"{key} = ?")
+                params.append(value)
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        rows = connection.execute(
+            "SELECT * FROM crm_activities" + where + " ORDER BY occurred_at DESC", params
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    @app.post("/contracts/{contract_id}/changes", status_code=201)
+    def create_contract_change(contract_id: str, payload: ContractChangeCreate,
+                               connection: sqlite3.Connection = DB):
+        contract = connection.execute("SELECT * FROM contracts WHERE id = ?", (contract_id,)).fetchone()
+        if not contract:
+            raise HTTPException(status_code=404, detail="Contrato no encontrado.")
+        amount_delta = _decimal(payload.amount_delta, "amount_delta")
+        currency = payload.currency.upper()
+        if currency != contract["currency"]:
+            raise HTTPException(status_code=422, detail="La moneda de la orden de cambio debe coincidir con la del contrato.")
+        change_number = connection.execute(
+            "SELECT COALESCE(MAX(change_number), 0) + 1 AS next_number FROM contract_changes WHERE contract_id = ?",
+            (contract_id,),
+        ).fetchone()["next_number"]
+        change_id = _id()
+        with connection:
+            connection.execute(
+                """INSERT INTO contract_changes
+                   (id, contract_id, change_number, description, amount_delta, currency, requested_date)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (change_id, contract_id, change_number, payload.description,
+                 str(amount_delta), currency, payload.requested_date),
+            )
+            _audit(connection, "local-user", "contract_change.created", "contract_change", change_id)
+        return dict(connection.execute("SELECT * FROM contract_changes WHERE id = ?", (change_id,)).fetchone())
+
+    @app.get("/contracts/{contract_id}/changes")
+    def list_contract_changes(contract_id: str, connection: sqlite3.Connection = DB):
+        rows = connection.execute(
+            "SELECT * FROM contract_changes WHERE contract_id = ? ORDER BY change_number",
+            (contract_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    @app.post("/contract-changes/{change_id}/review")
+    def review_contract_change(change_id: str, payload: ContractChangeReview,
+                               connection: sqlite3.Connection = DB):
+        change = connection.execute("SELECT * FROM contract_changes WHERE id = ?", (change_id,)).fetchone()
+        if not change:
+            raise HTTPException(status_code=404, detail="Orden de cambio no encontrada.")
+        if change["status"] != "proposed":
+            raise HTTPException(status_code=409, detail="La orden ya fue revisada.")
+        with connection:
+            connection.execute(
+                """UPDATE contract_changes SET status = ?, approved_by = ?,
+                   approved_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?""",
+                (payload.decision, payload.reviewer, change_id),
+            )
+            _audit(connection, payload.reviewer, "contract_change.reviewed", "contract_change",
+                   change_id, {"decision": payload.decision})
+        return dict(connection.execute("SELECT * FROM contract_changes WHERE id = ?", (change_id,)).fetchone())
+
+    @app.post("/contract-changes/{change_id}/sign")
+    def sign_contract_change(change_id: str, payload: ContractChangeSign,
+                             connection: sqlite3.Connection = DB):
+        change = connection.execute("SELECT * FROM contract_changes WHERE id = ?", (change_id,)).fetchone()
+        if not change:
+            raise HTTPException(status_code=404, detail="Orden de cambio no encontrada.")
+        if change["status"] != "approved":
+            raise HTTPException(status_code=409, detail="Solo se pueden firmar órdenes aprobadas.")
+        try:
+            date.fromisoformat(payload.signed_date)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="signed_date debe usar YYYY-MM-DD.") from exc
+        with connection:
+            connection.execute(
+                "UPDATE contract_changes SET status = 'signed', signed_date = ? WHERE id = ?",
+                (payload.signed_date, change_id),
+            )
+            _audit(connection, payload.signed_by, "contract_change.signed", "contract_change", change_id)
+        return dict(connection.execute("SELECT * FROM contract_changes WHERE id = ?", (change_id,)).fetchone())
+
+    @app.get("/contracts/{contract_id}/value")
+    def contract_value(contract_id: str, connection: sqlite3.Connection = DB):
+        contract = connection.execute("SELECT * FROM contracts WHERE id = ?", (contract_id,)).fetchone()
+        if not contract:
+            raise HTTPException(status_code=404, detail="Contrato no encontrado.")
+        changes = connection.execute(
+            "SELECT amount_delta FROM contract_changes WHERE contract_id = ? AND status = 'signed'",
+            (contract_id,),
+        ).fetchall()
+        original = Decimal(contract["signed_amount"])
+        change_total = sum((Decimal(row["amount_delta"]) for row in changes), Decimal("0"))
+        return {"contract_id": contract_id, "currency": contract["currency"],
+                "original_fee": str(original), "signed_changes_total": str(change_total),
+                "current_contract_value": str(original + change_total)}
+
+    @app.post("/milestones/{milestone_id}/status")
+    def update_milestone_status(milestone_id: str, payload: MilestoneStatusUpdate,
+                                connection: sqlite3.Connection = DB):
+        milestone = connection.execute("SELECT * FROM milestones WHERE id = ?", (milestone_id,)).fetchone()
+        if not milestone:
+            raise HTTPException(status_code=404, detail="Hito no encontrado.")
+        allowed = {"planned": {"in_progress", "cancelled"}, "in_progress": {"accepted", "cancelled"}}
+        if payload.status not in allowed.get(milestone["status"], set()):
+            raise HTTPException(status_code=409, detail="Transición de hito no permitida.")
+        with connection:
+            connection.execute("UPDATE milestones SET status = ? WHERE id = ?",
+                               (payload.status, milestone_id))
+            _audit(connection, "local-user", "milestone.status_changed", "milestone", milestone_id,
+                   {"status": payload.status})
+        return dict(connection.execute("SELECT * FROM milestones WHERE id = ?", (milestone_id,)).fetchone())
+
+    @app.post("/projects/{project_id}/milestones/{milestone_id}/bill", status_code=201)
+    def bill_milestone(project_id: str, milestone_id: str,
+                       connection: sqlite3.Connection = DB):
+        milestone = connection.execute(
+            """SELECT m.*, p.contract_id, c.party_id
+               FROM milestones m JOIN projects p ON p.id = m.project_id
+               JOIN contracts c ON c.id = p.contract_id
+               WHERE m.id = ? AND p.id = ?""",
+            (milestone_id, project_id),
+        ).fetchone()
+        if not milestone:
+            raise HTTPException(status_code=404, detail="Hito no encontrado en ese proyecto.")
+        if milestone["status"] != "accepted":
+            raise HTTPException(status_code=409, detail="Solo se pueden facturar hitos aceptados.")
+        if not milestone["fee_amount"] or not milestone["currency"]:
+            raise HTTPException(status_code=422, detail="El hito requiere importe y moneda.")
+        amount = _decimal(milestone["fee_amount"], "fee_amount", minimum=Decimal("0.01"))
+        item_id, event_id = _id(), _id()
+        try:
+            with connection:
+                connection.execute(
+                    """INSERT INTO financial_items
+                       (id, direction, party_id, project_id, description, amount,
+                        open_balance, currency, due_date)
+                       VALUES (?, 'receivable', ?, ?, ?, ?, ?, ?, ?)""",
+                    (item_id, milestone["party_id"], project_id,
+                     f"Facturación de hito: {milestone['name']}", str(amount), str(amount),
+                     milestone["currency"], milestone["due_date"]),
+                )
+                connection.execute(
+                    """INSERT INTO billing_events
+                       (id, milestone_id, financial_item_id, project_id, event_date, amount, currency)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (event_id, milestone_id, item_id, project_id, date.today().isoformat(),
+                     str(amount), milestone["currency"]),
+                )
+                connection.execute(
+                    "UPDATE milestones SET status = 'billed' WHERE id = ?", (milestone_id,)
+                )
+                _audit(connection, "local-user", "milestone.billed", "milestone", milestone_id,
+                       {"financial_item_id": item_id, "billing_event_id": event_id})
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="El hito ya fue facturado o existe una cuenta vinculada.") from exc
+        return {"billing_event_id": event_id, "milestone_id": milestone_id,
+                "financial_item_id": item_id, "amount": str(amount),
+                "currency": milestone["currency"], "status": "billed"}
+
+    @app.get("/billing-events")
+    def list_billing_events(project_id: str | None = None,
+                            connection: sqlite3.Connection = DB):
+        if project_id:
+            rows = connection.execute(
+                "SELECT * FROM billing_events WHERE project_id = ? ORDER BY event_date DESC",
+                (project_id,),
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                "SELECT * FROM billing_events ORDER BY event_date DESC"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    @app.post("/exchange-rates", status_code=201)
+    def create_exchange_rate(payload: FXRateCreate, connection: sqlite3.Connection = DB):
+        if payload.from_currency.upper() == payload.to_currency.upper():
+            raise HTTPException(status_code=422, detail="Las monedas de origen y destino deben ser distintas.")
+        rate = _decimal(payload.rate, "rate", minimum=Decimal("0.00000001"))
+        try:
+            date.fromisoformat(payload.rate_date)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="rate_date debe usar YYYY-MM-DD.") from exc
+        rate_id = _id()
+        try:
+            with connection:
+                connection.execute(
+                    """INSERT INTO exchange_rates
+                       (id, from_currency, to_currency, rate_date, rate, rate_type, source)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (rate_id, payload.from_currency.upper(), payload.to_currency.upper(),
+                     payload.rate_date, str(rate), payload.rate_type, payload.source),
+                )
+                _audit(connection, "local-user", "exchange_rate.created", "exchange_rate", rate_id)
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="Ya existe ese tipo de cambio para la fecha y fuente.") from exc
+        return dict(connection.execute("SELECT * FROM exchange_rates WHERE id = ?", (rate_id,)).fetchone())
+
+    @app.post("/exchange-rates/{rate_id}/review")
+    def review_exchange_rate(rate_id: str, payload: FXRateReview,
+                             connection: sqlite3.Connection = DB):
+        rate = connection.execute("SELECT * FROM exchange_rates WHERE id = ?", (rate_id,)).fetchone()
+        if not rate:
+            raise HTTPException(status_code=404, detail="Tipo de cambio no encontrado.")
+        if rate["status"] != "pending":
+            raise HTTPException(status_code=409, detail="El tipo de cambio ya fue revisado.")
+        with connection:
+            connection.execute(
+                """UPDATE exchange_rates SET status = ?, verified_by = ?,
+                   verified_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?""",
+                (payload.decision, payload.reviewer, rate_id),
+            )
+            _audit(connection, payload.reviewer, "exchange_rate.reviewed", "exchange_rate",
+                   rate_id, {"decision": payload.decision})
+        return dict(connection.execute("SELECT * FROM exchange_rates WHERE id = ?", (rate_id,)).fetchone())
+
+    @app.get("/exchange-rates")
+    def get_exchange_rates(from_currency: str = Query(min_length=3, max_length=3),
+                           to_currency: str = Query(min_length=3, max_length=3),
+                           rate_type: str = Query(default="accounting"),
+                           on_date: str = Query(default_factory=lambda: date.today().isoformat()),
+                           connection: sqlite3.Connection = DB):
+        try:
+            date.fromisoformat(on_date)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="on_date debe usar YYYY-MM-DD.") from exc
+        rows = connection.execute(
+            """SELECT * FROM exchange_rates WHERE from_currency = ? AND to_currency = ?
+               AND rate_type = ? AND status = 'approved' AND rate_date <= ?
+               ORDER BY rate_date DESC LIMIT 1""",
+            (from_currency.upper(), to_currency.upper(), rate_type, on_date),
+        ).fetchall()
+        return [dict(row) for row in rows]
 
 
 
