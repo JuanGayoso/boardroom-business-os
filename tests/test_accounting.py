@@ -85,7 +85,7 @@ def test_journal_review_approval_posting_trial_balance_and_general_ledger(tmp_pa
 
     ledger = client.get("/reports/general-ledger/1041?from_date=2026-12-01&to_date=2026-12-31").json()
     assert len(ledger["movements"]) == 1
-    assert ledger["closing_net_debit_pen"] == "1000"
+    assert ledger["closing_net_debit_pen"] == "1000.00"
 
 
 def test_posted_journal_can_only_be_corrected_by_approved_reversal(tmp_path):
@@ -119,11 +119,12 @@ def test_posted_journal_can_only_be_corrected_by_approved_reversal(tmp_path):
 
     trial = client.get("/reports/trial-balance?on_date=2026-12-31").json()
     assert trial["balanced"] is True
-    for account in trial["accounts"]:
-        assert account["net_debit_pen"] if "net_debit_pen" in account else True
+    assert all(account["net_debit_pen"] in ("0", "0.00") and
+               account["net_credit_pen"] in ("0", "0.00")
+               for account in trial["accounts"])
     ledger = client.get("/reports/general-ledger/1041").json()
-    assert ledger["closing_net_debit_pen"] == "0"
-    assert ledger["closing_net_credit_pen"] == "0"
+    assert ledger["closing_net_debit_pen"] == "0.00"
+    assert ledger["closing_net_credit_pen"] == "0" or ledger["closing_net_credit_pen"] == "0.00"
 
 
 def test_foreign_currency_journal_line_requires_original_amount_and_rate(tmp_path):
