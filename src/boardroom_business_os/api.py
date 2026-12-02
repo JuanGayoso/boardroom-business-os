@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Literal
@@ -2245,7 +2245,7 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
                FROM journal_lines jl
                JOIN journal_entries je ON je.id = jl.journal_entry_id
                JOIN accounts a ON a.id = jl.account_id
-               WHERE je.status = 'posted' AND je.entry_date <= ?
+               WHERE je.status IN ('posted','reversed') AND je.entry_date <= ?
                GROUP BY a.id, a.code, a.name, a.account_class
                ORDER BY a.code""",
             (on_date,),
@@ -2291,10 +2291,10 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         opening = connection.execute(
             """SELECT COALESCE(SUM(CAST(jl.debit_pen AS NUMERIC) - CAST(jl.credit_pen AS NUMERIC)), 0)
                FROM journal_lines jl JOIN journal_entries je ON je.id = jl.journal_entry_id
-               WHERE jl.account_id = ? AND je.status = 'posted' AND (? IS NULL OR je.entry_date < ?)""",
+               WHERE jl.account_id = ? AND je.status IN ('posted','reversed') AND (? IS NULL OR je.entry_date < ?)""",
             (account["id"], from_date, from_date),
         ).fetchone()[0]
-        clauses = ["jl.account_id = ?", "je.status = 'posted'"]
+        clauses = ["jl.account_id = ?", "je.status IN ('posted','reversed')"]
         params = [account["id"]]
         if from_date:
             clauses.append("je.entry_date >= ?")
