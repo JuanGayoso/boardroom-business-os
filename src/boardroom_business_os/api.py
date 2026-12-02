@@ -634,8 +634,8 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         tables = ("parties", "opportunities", "contracts", "projects", "milestones", "documents",
                   "financial_items", "cash_transactions", "payment_allocations", "time_entries",
                   "project_costs", "detraction_records", "fee_receipt_details",
-                  "service_tax_assessments", "tax_rules", "tax_review_imports", "tax_review_import_items",
-                  "agent_runs", "agent_task_runs", "company_memory", "decisions", "action_items", "audit_events")
+                  "service_tax_assessments", "tax_rules", "tax_review_imports", "tax_review_import_items",\n
+                  "agent_runs", "agent_task_runs", "company_memory", "decisions", "action_items", "proposals",\n                  "crm_activities", "contract_changes", "billing_events", "exchange_rates", "audit_events")
         return {
             "format": "bbos-json-export-v1",
             "exported_at": date.today().isoformat(),
@@ -754,6 +754,20 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
                            VALUES (?, ?, ?, ?)""",
                         (_id(), transaction_id, item["id"], str(allocation_amount)),
                     )
+                    if new_status == "settled":
+                        billing_event = connection.execute(
+                            "SELECT milestone_id FROM billing_events WHERE financial_item_id = ?",
+                            (item["id"],),
+                        ).fetchone()
+                        if billing_event:
+                            connection.execute(
+                                "UPDATE billing_events SET status = 'paid' WHERE financial_item_id = ?",
+                                (item["id"],),
+                            )
+                            connection.execute(
+                                "UPDATE milestones SET status = 'paid' WHERE id = ?",
+                                (billing_event["milestone_id"],),
+                            )
                 _audit(connection, "local-user", "cash_transaction.created",
                        "cash_transaction", transaction_id,
                        {"allocations": len(validated_allocations)})
@@ -911,7 +925,7 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
     @app.get("/reports/project-profitability")
     def project_profitability(connection: sqlite3.Connection = DB):
         projects = connection.execute(
-            """SELECT p.id, p.name, p.status, c.signed_amount, c.currency
+            """SELECT p.id, p.name, p.status, c.id AS contract_id, c.signed_amount, c.currency
                FROM projects p JOIN contracts c ON c.id = p.contract_id
                ORDER BY p.name"""
         ).fetchall()
@@ -934,6 +948,11 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
             ):
                 direct_costs[row["currency"]] = direct_costs.get(row["currency"], Decimal("0")) + Decimal(row["amount"])
             contract_amount = Decimal(project["signed_amount"])
+            signed_changes = connection.execute(
+                "SELECT amount_delta FROM contract_changes WHERE contract_id = ? AND status = 'signed'",
+                (project["contract_id"],),
+            ).fetchall()
+            contract_amount += sum((Decimal(row["amount_delta"]) for row in signed_changes), Decimal("0"))
             contract_currency = project["currency"]
             same_currency_cost = direct_costs.get(contract_currency, Decimal("0"))
             output.append({
