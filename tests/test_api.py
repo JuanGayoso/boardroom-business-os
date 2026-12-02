@@ -406,10 +406,10 @@ def test_bank_statement_csv_suggests_and_confirms_manual_match(tmp_path):
     assert detail["summary"]["pending"] == 1
     candidates = client.get(f"/bank-statement-lines/{line_id}/candidates")
     assert candidates.status_code == 200
-    assert [x["id"] for x in candidates.json()] == [cash.json()["id"]]
+    assert [x["id"] for x in candidates.json()] == [cash["id"]]
 
     matched = client.post(f"/bank-statement-lines/{line_id}/match", json={
-        "cash_transaction_id": cash.json()["id"], "matched_by": "Tesoreria",
+        "cash_transaction_id": cash["id"], "matched_by": "Tesoreria",
         "match_note": "Abono conciliado con referencia bancaria"
     })
     assert matched.status_code == 201
@@ -418,7 +418,7 @@ def test_bank_statement_csv_suggests_and_confirms_manual_match(tmp_path):
     assert detail_after["summary"]["pending"] == 0
 
     second_match = client.post(f"/bank-statement-lines/{line_id}/match", json={
-        "cash_transaction_id": cash.json()["id"], "matched_by": "Tesoreria"
+        "cash_transaction_id": cash["id"], "matched_by": "Tesoreria"
     })
     assert second_match.status_code == 409
 
@@ -441,7 +441,7 @@ def test_bank_reconciliation_rejects_currency_direction_and_duplicate_file(tmp_p
     assert imported.status_code == 201
     line_id = client.get(f"/bank-statements/{imported.json()['id']}/reconciliation").json()["lines"][0]["id"]
     mismatch = client.post(f"/bank-statement-lines/{line_id}/match", json={
-        "cash_transaction_id": cash.json()["id"], "matched_by": "Admin"
+        "cash_transaction_id": cash["id"], "matched_by": "Admin"
     })
     assert mismatch.status_code == 422
     duplicate = client.post(args, files={"file": ("statement.csv", csv_bytes, "text/csv")})
