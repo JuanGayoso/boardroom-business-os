@@ -440,6 +440,68 @@ CREATE TABLE IF NOT EXISTS exchange_rates (
 );
 CREATE INDEX IF NOT EXISTS idx_exchange_rates_lookup ON exchange_rates(from_currency, to_currency, rate_type, rate_date, status);
 
+
+CREATE TABLE IF NOT EXISTS accounts (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    account_class TEXT NOT NULL,
+    parent_code TEXT,
+    description TEXT,
+    pcge_version TEXT NOT NULL DEFAULT 'PCGE_Modificado_2019',
+    is_postable INTEGER NOT NULL DEFAULT 1 CHECK (is_postable IN (0,1)),
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+    reviewed_by TEXT,
+    reviewed_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_accounts_class ON accounts(account_class, active);
+
+CREATE TABLE IF NOT EXISTS journal_entries (
+    id TEXT PRIMARY KEY,
+    entry_number INTEGER,
+    entry_date TEXT NOT NULL,
+    description TEXT NOT NULL,
+    reference TEXT,
+    currency TEXT NOT NULL DEFAULT 'PEN' CHECK (currency = 'PEN'),
+    status TEXT NOT NULL DEFAULT 'draft'
+        CHECK (status IN ('draft', 'reviewed', 'approved', 'posted', 'reversed')),
+    source_type TEXT,
+    source_id TEXT,
+    created_by TEXT NOT NULL,
+    reviewed_by TEXT,
+    reviewed_at TEXT,
+    approved_by TEXT,
+    approved_at TEXT,
+    posted_by TEXT,
+    posted_at TEXT,
+    reversal_of TEXT REFERENCES journal_entries(id),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_journal_entries_date_status ON journal_entries(entry_date, status);
+
+CREATE TABLE IF NOT EXISTS journal_lines (
+    id TEXT PRIMARY KEY,
+    journal_entry_id TEXT NOT NULL REFERENCES journal_entries(id),
+    line_number INTEGER NOT NULL,
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    description TEXT,
+    debit_pen TEXT NOT NULL DEFAULT '0',
+    credit_pen TEXT NOT NULL DEFAULT '0',
+    original_currency TEXT NOT NULL DEFAULT 'PEN' CHECK (length(original_currency) = 3),
+    original_amount TEXT,
+    exchange_rate TEXT,
+    party_id TEXT REFERENCES parties(id),
+    project_id TEXT REFERENCES projects(id),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    UNIQUE(journal_entry_id, line_number),
+    CHECK (CAST(debit_pen AS NUMERIC) >= 0),
+    CHECK (CAST(credit_pen AS NUMERIC) >= 0),
+    CHECK ((CAST(debit_pen AS NUMERIC) > 0 AND CAST(credit_pen AS NUMERIC) = 0)
+        OR (CAST(credit_pen AS NUMERIC) > 0 AND CAST(debit_pen AS NUMERIC) = 0))
+);
+CREATE INDEX IF NOT EXISTS idx_journal_lines_account ON journal_lines(account_id, journal_entry_id);
+
 """
 
 
