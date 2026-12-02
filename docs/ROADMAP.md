@@ -1,53 +1,51 @@
-# Roadmap
+# Product roadmap — agent OS first, business tools second
 
-## Phase 0 — repository foundation
-- [x] Product scope and principles
-- [x] Architecture and module boundaries
-- [x] Peru tax/accounting design constraints
-- [x] Agent governance and human approval gates
-- [x] Installation/user/admin/backup documentation
-- [x] Initial Python package, SQLite schema, local API and tests
-- [x] GitHub Actions CI workflow definition
+## Sprint 0 — establish the product direction and baseline audit
+- [x] Clarify BBOS as multi-agent operating system, not ERP.
+- [x] Define executive agents and specialist catalogue.
+- [x] Define workflows, memory, decision rights and management cadence.
+- [x] Audit current CRM/ERP prototype and document gaps.
 
-## Phase 1 — local CRM and project controls
-- [x] Parties and opportunities
-- [x] Weighted open pipeline grouped by currency
-- [x] Opportunity-to-contract/project conversion without keeping the won amount in open pipeline
-- [ ] Proposals and activity timeline
-- [ ] Contract changes and fee schedules
-- [ ] Milestones and deliverables
-- [ ] Time entries, capacity and project cost rates
-- [ ] Synthetic demo dataset and Spanish UI
+## Sprint 1 — virtual executive team foundation
+- [ ] Agent registry with roles, charters, boundaries and tool scopes.
+- [ ] LLM provider adapter and configuration.
+- [ ] Workflow runner with sequential and parallel task dependencies.
+- [ ] Persist agent runs, task outputs and trace metadata.
+- [ ] Weekly company review and executive synthesis.
+- [ ] Tests with deterministic mock provider.
 
-## Phase 2 — documents and treasury
-- [x] Manual document registration and duplicate key check
-- [x] Basic UBL XML extraction into review-required draft
-- [ ] Versioned SUNAT XML fixtures and profile validation
-- [ ] Original XML/PDF vault, hashing and import queue persistence
-- [ ] PDF-assisted capture and review UI
-- [ ] Receivables/payables and partial payment allocations
-- [ ] PEN/USD and exchange-rate audit trail
-- [ ] Cash forecast with no-double-count lifecycle
+## Sprint 2 — company memory, decisions and follow-through
+- [ ] Company profile and approved memory.
+- [ ] Project-scoped memory with source/evidence references.
+- [ ] Decision log, action register and approvals.
+- [ ] Daily exception list and weekly review archive.
+- [ ] Agent evaluation cases and prompt/version tracking.
 
-## Phase 3 — tax and accounting support
-- [x] Effective-dated tax-rule records, draft by default
-- [x] Human-review marker before rule activation
-- [ ] Official source register and rule verification workflow
-- [ ] IGV/export-service determination workflow
-- [ ] SPOT/detraction workflow
-- [ ] Fourth-category receipt and withholding workflow
-- [ ] PCGE chart and approved journal proposals
-- [ ] Ledger and trial balance
+## Sprint 3 — service-company CRM and project operating system
+- [ ] Proposal versions, activities and win/loss reasons.
+- [ ] Contract fee schedules, changes, milestones and billing.
+- [ ] Capacity, disciplines, timesheets and consultant commitments.
+- [ ] Project health, cost-to-complete and profitability forecast.
+- [ ] Forecast lineage from opportunity to contract to invoice to cash.
 
-## Phase 4 — governed agents
-- [ ] Authenticated, role-scoped read-only tools
-- [ ] CEO/CFO/COO/PMO/CLO/CMO/CTO agent definitions and skills
-- [ ] Workflow orchestration, approvals and audit
-- [ ] Evaluation suite and prompt/version governance
+## Sprint 4 — working finance and tax/accounting support
+- [ ] Document vault and persistent import queue.
+- [ ] XML UBL/SUNAT fixtures, PDF extraction and assisted review.
+- [ ] FX rate management and PEN valuation.
+- [ ] Bank accounts, reconciliation and treasury dashboard.
+- [ ] PCGE chart, journal, ledger and trial balance.
+- [ ] 2026 legal baseline reviewed by accountant and reimport feedback workflow.
 
-## Phase 5 — operations
-- [ ] Secure multi-user access and permission model
-- [ ] Full JSON/CSV import/export
-- [ ] Verified backup/restore including document vault
-- [ ] Optional Odoo integration/migration adapters
-- [ ] Packaging, release process and upgrade tooling
+## Sprint 5 — management intelligence and continuous improvement
+- [ ] Executive dashboards and recurring management cadence.
+- [ ] Market/account intelligence and proposal assistant.
+- [ ] Process improvement workflows and experiment tracking.
+- [ ] Project recovery playbooks and lessons learned.
+- [ ] Agent performance, usefulness and decision-outcome metrics.
+
+## Sprint 6 — production hardening and integrations
+- [ ] Authentication, role-based access and secure approvals.
+- [ ] Full backup/restore, migration and data portability.
+- [ ] JSON/CSV import/export.
+- [ ] Odoo and productivity-suite integrations.
+- [ ] Installer/packaging, releases, monitoring and operational security.
