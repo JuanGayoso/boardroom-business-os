@@ -242,6 +242,84 @@ CREATE TABLE IF NOT EXISTS service_tax_assessments (
 );
 
 
+
+CREATE TABLE IF NOT EXISTS agent_runs (
+    id TEXT PRIMARY KEY,
+    workflow_key TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'partial', 'failed')),
+    question TEXT,
+    data_cutoff TEXT NOT NULL,
+    provider_name TEXT,
+    model_name TEXT,
+    started_at TEXT NOT NULL,
+    completed_at TEXT,
+    result_json TEXT,
+    error TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_workflow_date ON agent_runs(workflow_key, started_at);
+
+CREATE TABLE IF NOT EXISTS agent_task_runs (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL REFERENCES agent_runs(id),
+    agent_id TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed')),
+    input_json TEXT NOT NULL,
+    output_text TEXT,
+    error TEXT,
+    started_at TEXT NOT NULL,
+    finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_agent_tasks_run ON agent_task_runs(run_id, agent_id);
+
+CREATE TABLE IF NOT EXISTS company_memory (
+    id TEXT PRIMARY KEY,
+    scope TEXT NOT NULL CHECK (scope IN ('company', 'project')),
+    scope_id TEXT,
+    memory_key TEXT NOT NULL,
+    content TEXT NOT NULL,
+    source_reference TEXT,
+    confidence TEXT NOT NULL DEFAULT 'medium' CHECK (confidence IN ('low', 'medium', 'high')),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'expired')),
+    created_by TEXT NOT NULL,
+    approved_by TEXT,
+    expires_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    CHECK ((scope = 'company' AND scope_id IS NULL) OR (scope = 'project' AND scope_id IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_company_memory_scope ON company_memory(scope, scope_id, status);
+
+CREATE TABLE IF NOT EXISTS decisions (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    question TEXT NOT NULL,
+    decision_text TEXT,
+    rationale TEXT,
+    owner TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed', 'approved', 'rejected', 'deferred')),
+    source_run_id TEXT REFERENCES agent_runs(id),
+    review_date TEXT,
+    reviewed_by TEXT,
+    reviewed_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_decisions_status ON decisions(status, created_at);
+
+CREATE TABLE IF NOT EXISTS action_items (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT,
+    owner TEXT NOT NULL,
+    due_date TEXT,
+    status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed', 'approved', 'in_progress', 'done', 'rejected', 'cancelled')),
+    decision_id TEXT REFERENCES decisions(id),
+    source_run_id TEXT REFERENCES agent_runs(id),
+    approved_by TEXT,
+    approved_at TEXT,
+    completed_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_action_items_status_due ON action_items(status, due_date);
+
 """
 
 
