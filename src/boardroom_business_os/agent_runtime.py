@@ -247,3 +247,128 @@ async def execute_agent_with_context(provider: ModelProvider, context: dict[str,
         return {"task_id": task_id, "agent_id": CEO_AGENT, "status": "completed", "input": context, "output": output, "error": None}
     except Exception as exc:
         return {"task_id": task_id, "agent_id": CEO_AGENT, "status": "failed", "input": context, "output": None, "error": f"{type(exc).__name__}: {exc}"}
+
+
+SPECIALIST_SCOPE_MAP = {
+    "proposal_scope": ["open_opportunities", "pipeline_by_currency", "projects"],
+    "resource_cost_rates": ["projects", "pending_time_entries"],
+    "client_summary": ["open_opportunities", "pipeline_by_currency"],
+    "public_research": [],
+    "project_scope": ["projects"],
+    "design_deliverables": ["projects", "milestone_counts_by_status"],
+    "project_schedule": ["projects", "milestone_counts_by_status"],
+    "project_milestones": ["milestone_counts_by_status"],
+    "project_cost_summary": ["projects", "pending_project_costs"],
+    "team_capacity": ["projects", "pending_time_entries"],
+    "time_entries": ["pending_time_entries"],
+    "project_costs": ["pending_project_costs"],
+    "supplier_documents": ["pending_documents"],
+    "process_metrics": ["milestone_counts_by_status", "pending_time_entries", "pending_project_costs"],
+    "project_exceptions": ["projects", "milestone_counts_by_status"],
+    "approved_reporting_views": ["pipeline_by_currency", "projects", "open_receivables_payables_by_currency", "recorded_cash_by_currency"],
+}
+
+
+async def run_specialist_consultation(
+    connection: sqlite3.Connection,
+    provider: ModelProvider,
+    agent: dict[str, Any],
+    *,
+    question: str,
+    data_cutoff: str | None = None,
+) -> dict[str, Any]:
+    """Run a specialist in read-only mode with context limited to its declared scopes."""
+    if agent.get("type") != "specialist":
+        raise ValueError("Only specialist agents can be called through this endpoint.")
+    agent_id = str(agent.get("id") or "")
+    mission = str(agent.get("mission") or "").strip()
+    if not agent_id or not mission:
+        raise ValueError("Agent registry entry must include id and mission.")
+
+    cutoff = data_cutoff or date.today().isoformat()
+    snapshot = collect_company_snapshot(connection, cutoff)
+    scope = agent.get("scope") or []
+    permitted_keys = set()
+    unavailable_scopes = []
+    for scope_key in scope:
+        mapped = SPECIALIST_SCOPE_MAP.get(scope_key)
+        if mapped is None:
+            unavailable_scopes.append(scope_key)
+        else:
+            permitted_keys.update(mapped)
+    context = {
+        "data_cutoff": cutoff,
+        "agent_id": agent_id,
+        "agent_name": agent.get("name", agent_id),
+        "reports_to": agent.get("reports_to"),
+        "task_question": question,
+        "mission": mission,
+        "company_profile": snapshot["company_profile"],
+        "approved_company_memory": snapshot["approved_company_memory"],
+        "permitted_business_context": {key: snapshot[key] for key in sorted(permitted_keys)},
+        "unavailable_context_scopes": unavailable_scopes,
+        "limitations": [
+            "The specialist has read-only access and cannot modify business records or execute actions.",
+            "No external web research is connected to this specialist task in this prototype.",
+            "A missing record does not prove that the corresponding business fact does not exist.",
+            "Currency totals remain separated; do not add unlike currencies.",
+        ],
+    }
+    run_id = _uid()
+    task_id = _uid()
+    started = datetime.now(timezone.utc).isoformat()
+    provider_name = getattr(provider, "name", "custom-provider")
+    model_name = getattr(provider, "model", "unspecified")
+    with connection:
+        connection.execute(
+            """INSERT INTO agent_runs
+               (id, workflow_key, status, question, data_cutoff, provider_name, model_name, started_at)
+               VALUES (?, ?, 'running', ?, ?, ?, ?, ?)""",
+            (run_id, f"specialist_consultation:{agent_id}", question, cutoff,
+             provider_name, model_name, started),
+        )
+    user_prompt = _json({
+        "task": "Provide a specialist advisory memo for the company owner and requesting executive.",
+        "question": question,
+        "context": context,
+        "expected_sections": [
+            "executive_summary", "analysis", "evidence_and_data_cutoff",
+            "assumptions_and_unknowns", "risks", "recommendations",
+            "next_steps_owner_and_metric", "questions_for_human"
+        ],
+    })
+    try:
+        output = await provider.complete(
+            agent_id=agent_id,
+            system_prompt=f"{SYSTEM_GUARDRAILS}\n\nSpecialist mission: {mission}",
+            user_prompt=user_prompt,
+        )
+        status, error = "completed", None
+    except Exception as exc:
+        output = None
+        status = "failed"
+        error = f"{type(exc).__name__}: {exc}"
+    finished = datetime.now(timezone.utc).isoformat()
+    with connection:
+        connection.execute(
+            """INSERT INTO agent_task_runs
+               (id, run_id, agent_id, status, input_json, output_text, error, started_at, finished_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (task_id, run_id, agent_id, status, _json(context), output, error, started, finished),
+        )
+        connection.execute(
+            "UPDATE agent_runs SET status = ?, completed_at = ?, result_json = ?, error = ? WHERE id = ?",
+            (status, finished, _json({"agent_id": agent_id, "reports_to": agent.get("reports_to"),
+                                       "output": output, "error": error}), error, run_id),
+        )
+    return {
+        "run_id": run_id,
+        "agent_id": agent_id,
+        "agent_name": agent.get("name", agent_id),
+        "reports_to": agent.get("reports_to"),
+        "status": status,
+        "data_cutoff": cutoff,
+        "output": output,
+        "error": error,
+        "read_only": True,
+    }
