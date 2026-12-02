@@ -12,6 +12,15 @@ Base URL: `http://127.0.0.1:8000`. Interactive OpenAPI documentation: `/docs`.
 | GET | `/opportunities` | List opportunities by status |
 | GET | `/reports/pipeline` | Open weighted pipeline, grouped by currency |
 | POST | `/opportunities/{id}/convert` | Convert open opportunity to contract and project |
+| POST | `/opportunities/{id}/proposals` | Create a versioned fee/scope proposal |
+| GET | `/proposals` | List proposals by opportunity/status |
+| POST | `/proposals/{id}/status` | Submit/withdraw/reject a proposal |
+| POST | `/proposals/{id}/accept-and-convert` | Award an issued proposal and create linked contract/project |
+| POST/GET | `/crm/activities` | Record and query calls, meetings, emails and follow-ups |
+| POST/GET | `/contracts/{id}/changes` | Create/list contract change requests |
+| POST | `/contract-changes/{id}/review` | Approve/reject proposed change |
+| POST | `/contract-changes/{id}/sign` | Record human signature/date after approval |
+| GET | `/contracts/{id}/value` | Show original fee plus signed changes |
 
 ## Documents and tax review
 
@@ -48,6 +57,12 @@ Base URL: `http://127.0.0.1:8000`. Interactive OpenAPI documentation: `/docs`.
 | GET | `/cash-transactions` | List recorded cash movements |
 | GET | `/reports/cash-forecast` | Show open items, weighted pipeline and recorded cash separately |
 | GET | `/reports/project-profitability` | Preliminary contract-fee-less-approved-direct-cost indicator |
+| POST | `/milestones/{id}/status` | Move milestone through planned/in-progress/accepted |
+| POST | `/projects/{id}/milestones/{milestone_id}/bill` | Convert accepted milestone into receivable and billing event |
+| GET | `/billing-events` | List milestone billing events |
+| POST | `/exchange-rates` | Record a dated, sourced FX rate (pending by default) |
+| POST | `/exchange-rates/{id}/review` | Approve/reject FX rate for use |
+| GET | `/exchange-rates` | Retrieve latest approved rate of a type on/before a date |
 | GET | `/export/json` | Export implemented tables as an interchange snapshot |
 
 ## Example: create client and opportunity
@@ -106,6 +121,20 @@ bbos import-accountant-review ./peru-tax-baseline-2026-reviewed.json --imported-
 ```
 
 The import response includes an `import_id`. Inspect it at `GET /tax-review/imports/{import_id}`. Import does not activate tax rules.
+
+
+## Proposal-to-cash flow
+
+1. Create an opportunity.
+2. Create one or more proposal versions; the version number is assigned automatically.
+3. Mark the winning proposal as submitted.
+4. Use `/proposals/{id}/accept-and-convert` to mark the selected proposal accepted and create the contract/project. Open weighted pipeline drops to avoid duplicate forecasting.
+5. Create project milestones with fee amounts and currencies.
+6. Move the milestone to `in_progress`, then `accepted`.
+7. Bill the accepted milestone. BBOS creates a receivable and a billing event, and prevents billing the same milestone twice.
+8. Record one or more partial receipts against the receivable. When the balance reaches zero, the billing event and milestone become paid.
+
+Contract changes have their own proposed → approved → signed lifecycle. Only signed change orders are included in the contract value report. FX records are pending until reviewed and can be queried by date/type; the system does not automatically choose or fetch a rate.
 
 ## Important semantics
 
