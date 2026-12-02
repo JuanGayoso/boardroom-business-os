@@ -136,6 +136,28 @@ bbos import-accountant-review ./peru-tax-baseline-2026-reviewed.json --imported-
 
 For a CSV outside the repository, pass `--baseline ./config/peru-tax-baseline-2026-review.json`. Inspect the import at `GET /tax-review/imports/{import_id}`. Import does not activate tax rules.
 
+## Bank statement reconciliation
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/bank-accounts` | Register a bank account label and currency |
+| GET | `/bank-accounts` | List active accounts |
+| POST | `/bank-statements/import-csv?bank_account_id=…&created_by=…` | Import a CSV statement, preserve original file and parse transaction lines |
+| GET | `/bank-statements` | List imported statements |
+| GET | `/bank-statements/{id}/reconciliation` | Inspect statement totals and lines |
+| GET | `/bank-statement-lines/{id}/candidates` | Suggest cash transaction matches by exact amount, currency, sign and date within ±7 days |
+| POST | `/bank-statement-lines/{id}/match` | Confirm one match manually; the line and cash transaction can only be matched once |
+
+CSV headers may use Spanish or English aliases: date/fecha, description/descripcion/glosa, amount/importe/monto, and optionally currency/moneda and reference/referencia. UTF-8 CSV files up to 10 MB are accepted. Currency must equal the registered bank account currency. The original statement is stored in the local document vault and included in full backups.
+
+### Important matching semantics
+
+- A candidate is a suggestion, not a reconciliation.
+- Matching requires exact absolute amount, same currency, compatible sign/direction and transaction date within seven days.
+- A human explicitly confirms each match.
+- A match links a bank statement line to an already-recorded cash transaction. It does not create another receipt/payment, alter the receivable/payable balance or generate an accounting journal.
+- Duplicate statements and one-to-many duplicate matches are blocked. The original statement bytes are retained.
+
 ## Important semantics
 
 - Currency is mandatory on monetary records. Amounts are transmitted as decimal strings; avoid binary floating-point calculations.

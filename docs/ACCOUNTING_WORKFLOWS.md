@@ -24,3 +24,16 @@ Professional time is entered with hours and an internal cost rate. Direct projec
 ## Currency discipline
 
 Keep each currency in its own reporting bucket. Do not add PEN and USD values. This release does not automatically fetch exchange rates or calculate tax/accounting exchange differences.
+
+
+## Bank statement reconciliation
+
+1. Register the bank account label and currency; avoid storing full account credentials in the prototype.
+2. Export the statement from the bank as UTF-8 CSV with date, description and signed amount columns. Include currency and bank reference when available.
+3. Import the CSV into the matching bank account. BBOS stores the original file, checksum, statement period and parsed lines.
+4. Review each bank line and request candidate matches. Candidates use exact amount, same currency, compatible direction/sign and a date window of ±7 days.
+5. Inspect bank reference and cash transaction details; manually confirm a match. A bank line and a cash transaction can only be reconciled once.
+6. Investigate unmatched items such as bank fees, FX differences, direct bank charges, receipts not yet registered or payments missing from BBOS. Do not create a duplicate transaction merely to make the reconciliation appear complete.
+7. Preserve the reviewed statement and exceptions for the monthly close.
+
+This workflow links statement evidence to existing cash entries. It does not yet import live bank feeds, automatically create accounting journals, or handle statement opening/closing balance reconciliation across all bank formats. A manual match does not alter invoice balances.

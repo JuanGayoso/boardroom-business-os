@@ -40,7 +40,8 @@
 - [x] FX-rate register, source/date/type and approval state.
 - [x] PCGE-configurable chart, balanced journals, review/approval/post workflow, ledger, trial balance and reversal.
 - [ ] Full SUNAT XML profile/schema/signature validation and scanned-PDF OCR.
-- [ ] Automatic invoice-to-AR/AP, credit/debit note settlement and bank statement reconciliation.
+- [x] Bank-account registry, CSV bank-statement import, match suggestions and manual reconciliation.
+- [ ] Automatic invoice-to-AR/AP, credit/debit note settlement and live bank API connectivity.
 - [ ] FX daily-source integration and automatic PEN valuations/differences.
 - [ ] Automatic source-event accounting mappings and imported full PCGE chart.
 - [ ] Full JSON/CSV business-data import and verified database+vault backup/restore.
@@ -55,7 +56,8 @@
 - [ ] Revalidate annual and changing values at each tax-year release.
 
 ## Sprint 6 — management intelligence and continuous improvement
-- [ ] Executive cockpit and recurring management cadence.
+- [x] Initial Spanish local executive cockpit and weekly agent-review trigger.
+- [ ] Executive KPI dictionary, trend charts, exception alerts and recurring scheduler.
 - [ ] Market/account intelligence and proposal assistant with external research.
 - [ ] Process improvement workflows and experiment tracking.
 - [ ] Project recovery playbooks and lessons learned.

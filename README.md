@@ -80,7 +80,7 @@ Specialists are invoked on demand and report to the relevant executive.
 
 ## Not production-ready
 
-There is now an initial local executive cockpit, but it is not a finished multi-user product. Authenticated multi-user authorization, secure digital approval, automatic recurring scheduler, live FX feed, OCR for scanned PDFs, full SUNAT XML schema/signature verification, automatic tax calculator, complete PCGE chart for Icónica, bank reconciliation and full automated source-to-journal posting remain on the roadmap.
+There is now an initial local executive cockpit, but it is not a finished multi-user product. Authenticated multi-user authorization, secure digital approval, automatic recurring scheduler, live FX feed, OCR for scanned PDFs, full SUNAT XML schema/signature verification, automatic tax calculator, complete PCGE chart for Icónica, live bank connectivity and full automated source-to-journal posting remain on the roadmap. CSV statement import and human-confirmed reconciliation are included.
 
 Current reviewer names are metadata, not verified identities. Keep API bound to localhost. Do not use the prototype for statutory filing, unattended payments or legal/tax decisions.
 

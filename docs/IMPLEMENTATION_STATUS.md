@@ -65,7 +65,8 @@ This is an initial internal cockpit, not a finished UX or secure multi-user syst
 - Tax rules are not automatically calculated or activated. Export/SPOT/withholding decisions remain human/accountant review.
 - Full official PCGE account catalogue and Icónica account mapping must be reviewed/imported. Journal entry posting is manual; no automatic source-event posting.
 - Foreign-currency journal lines require explicit PEN debit/credit and retain original amount/rate metadata; no automatic FX valuation/difference calculation.
-- Bank accounts, statement import/reconciliation, automatic AP/AR generation from documents and credit/debit note settlement logic.
+- Bank-account registry and CSV statement import with original-file retention, deduplication, candidate matching and human-confirmed reconciliation.
+- Automatic AP/AR generation from documents, credit/debit note settlement, live bank APIs and automatic bank fee/FX journal postings remain outstanding.
 - Full JSON/CSV business-data import, GUI installer and Odoo/M365 connectors.
 
 ## F. Production readiness
