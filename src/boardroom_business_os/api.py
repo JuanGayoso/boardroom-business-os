@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from .database import connection_dependency, database_path, initialize
 from .xml_import import parse_ubl_document
-from .agent_runtime import load_agent_registry, run_weekly_company_review
+from .agent_runtime import load_agent_registry, run_weekly_company_review, run_specialist_consultation
 from .llm_provider import OpenAICompatibleProvider, ProviderConfigurationError
 
 
@@ -264,6 +264,13 @@ class ActionStatusUpdate(BaseModel):
 class TaxReviewPackageImport(BaseModel):
     imported_by: str = Field(min_length=2, max_length=120)
     package: dict[str, Any]
+
+
+
+
+class SpecialistConsultRequest(BaseModel):
+    question: str = Field(min_length=5, max_length=5000)
+    data_cutoff: str | None = None
 
 
 def create_app(db_path: str | Path | None = None) -> FastAPI:
@@ -1033,6 +1040,35 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         return await run_weekly_company_review(connection, provider,
                                                 question=payload.question,
                                                 data_cutoff=payload.data_cutoff)
+
+
+    @app.post("/agents/{agent_id}/consult", status_code=201)
+    async def consult_specialist(agent_id: str, payload: SpecialistConsultRequest,
+                                 connection: sqlite3.Connection = DB):
+        agent = next(
+            (item for item in app.state.agent_registry.get("agents", [])
+             if item.get("id") == agent_id),
+            None,
+        )
+        if agent is None:
+            raise HTTPException(status_code=404, detail="Agente no encontrado en el registro.")
+        if agent.get("type") != "specialist":
+            raise HTTPException(status_code=400, detail="Esta ruta solo admite agentes especialistas.")
+        if payload.data_cutoff:
+            try:
+                date.fromisoformat(payload.data_cutoff)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail="data_cutoff debe usar YYYY-MM-DD.") from exc
+        provider = app.state.model_provider
+        if provider is None:
+            try:
+                provider = OpenAICompatibleProvider.from_environment()
+            except ProviderConfigurationError as exc:
+                raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return await run_specialist_consultation(
+            connection, provider, agent, question=payload.question, data_cutoff=payload.data_cutoff
+        )
+
 
     @app.get("/agent-runs")
     def list_agent_runs(limit: int = Query(default=20, ge=1, le=100),
