@@ -40,7 +40,7 @@ def _json(value: Any) -> str:
 
 
 def load_agent_registry(path: str | Path | None = None) -> dict[str, Any]:
-    registry_path = Path(path) if path else Path("config/agents.registry.json")
+    registry_path = Path(path) if path else Path(__file__).resolve().parents[2] / "config" / "agents.registry.json"
     if registry_path.exists():
         data = json.loads(registry_path.read_text(encoding="utf-8"))
         agents = data.get("agents", [])
@@ -194,6 +194,8 @@ async def run_weekly_company_review(
         }
         ceo_result = await execute_agent_with_context(provider, ceo_context)
         task_results.append(ceo_result)
+        if ceo_result["status"] != "completed":
+            failures.append(ceo_result)
     status = "partial" if failures else "completed"
     finished_at = datetime.now(timezone.utc).isoformat()
     with connection:
