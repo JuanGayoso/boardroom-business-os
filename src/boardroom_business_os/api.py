@@ -1011,7 +1011,7 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
 
     @app.get("/agent-workflows")
     def list_agent_workflows():
-        workflow_path = Path("config/workflows/weekly-company-review.json")
+        workflow_path = Path(__file__).resolve().parents[2] / "config" / "workflows" / "weekly-company-review.json"
         if workflow_path.exists():
             return [json.loads(workflow_path.read_text(encoding="utf-8"))]
         return [{"workflow_key": "weekly_company_review", "status": "configured"}]
