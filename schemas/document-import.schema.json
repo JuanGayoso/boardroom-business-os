@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Normalized business document import",
+  "type": "object",
+  "required": ["id", "issuer_tax_id", "document_type", "currency", "status"],
+  "properties": {
+    "id": {"type": "string"},
+    "issuer_tax_id": {"type": "string"},
+    "receiver_tax_id": {"type": ["string", "null"]},
+    "document_type": {"type": "string"},
+    "series": {"type": ["string", "null"]},
+    "number": {"type": ["string", "null"]},
+    "issue_date": {"type": ["string", "null"], "format": "date"},
+    "due_date": {"type": ["string", "null"], "format": "date"},
+    "currency": {"type": "string", "pattern": "^[A-Z]{3}$"},
+    "exchange_rate": {"type": ["string", "null"]},
+    "taxable_base": {"type": ["string", "null"]},
+    "igv_amount": {"type": ["string", "null"]},
+    "total_amount": {"type": ["string", "null"]},
+    "source_file_sha256": {"type": ["string", "null"]},
+    "parser_name": {"type": ["string", "null"]},
+    "parser_version": {"type": ["string", "null"]},
+    "status": {"type": "string", "enum": ["received", "parsing", "parsed", "needs_review", "approved", "rejected", "failed", "duplicate"]}
+  },
+  "additionalProperties": true
+}
