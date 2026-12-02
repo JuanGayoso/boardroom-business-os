@@ -16,6 +16,8 @@ from pydantic import BaseModel, Field
 
 from .database import connection_dependency, database_path, initialize
 from .xml_import import parse_ubl_document
+from .agent_runtime import load_agent_registry, run_weekly_company_review
+from .llm_provider import OpenAICompatibleProvider, ProviderConfigurationError
 
 
 def _id() -> str:
@@ -203,6 +205,60 @@ class ServiceTaxAssessmentReview(BaseModel):
     decision: Literal["approved", "rejected"]
 
 
+
+
+class WeeklyReviewRequest(BaseModel):
+    question: str = Field(default="Prepara la revisión semanal de la empresa: identifica prioridades, riesgos y decisiones requeridas.", min_length=5, max_length=2000)
+    data_cutoff: str | None = None
+
+
+class MemoryCreate(BaseModel):
+    scope: Literal["company", "project"] = "company"
+    scope_id: str | None = None
+    memory_key: str = Field(min_length=2, max_length=120)
+    content: str = Field(min_length=5, max_length=10000)
+    source_reference: str | None = None
+    confidence: Literal["low", "medium", "high"] = "medium"
+    created_by: str = Field(min_length=2, max_length=120)
+    expires_at: str | None = None
+
+
+class HumanReview(BaseModel):
+    reviewer: str = Field(min_length=2, max_length=120)
+    decision: Literal["approved", "rejected"]
+
+
+class DecisionCreate(BaseModel):
+    title: str = Field(min_length=3, max_length=250)
+    question: str = Field(min_length=5, max_length=3000)
+    decision_text: str | None = None
+    rationale: str | None = None
+    owner: str = Field(min_length=2, max_length=120)
+    source_run_id: str | None = None
+    review_date: str | None = None
+
+
+class DecisionReview(BaseModel):
+    reviewer: str = Field(min_length=2, max_length=120)
+    decision: Literal["approved", "rejected", "deferred"]
+    decision_text: str | None = None
+    rationale: str | None = None
+
+
+class ActionCreate(BaseModel):
+    title: str = Field(min_length=3, max_length=250)
+    description: str | None = None
+    owner: str = Field(min_length=2, max_length=120)
+    due_date: str | None = None
+    decision_id: str | None = None
+    source_run_id: str | None = None
+
+
+class ActionStatusUpdate(BaseModel):
+    reviewer: str = Field(min_length=2, max_length=120)
+    status: Literal["in_progress", "done", "rejected", "cancelled"]
+
+
 def create_app(db_path: str | Path | None = None) -> FastAPI:
     resolved_path = Path(db_path) if db_path is not None else database_path()
     initialize(resolved_path)
@@ -212,6 +268,8 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         description="API local-first para empresas de servicios profesionales. "
                     "Los documentos y reglas requieren revisión humana.",
     )
+    app.state.model_provider = None
+    app.state.agent_registry = load_agent_registry()
 
     def db_dependency():
         yield from connection_dependency(resolved_path)
@@ -938,6 +996,241 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         return dict(connection.execute(
             "SELECT * FROM service_tax_assessments WHERE id = ?", (assessment_id,)
         ).fetchone())
+
+
+    @app.get("/agents")
+    def list_agents():
+        return app.state.agent_registry.get("agents", [])
+
+    @app.get("/agent-workflows")
+    def list_agent_workflows():
+        workflow_path = Path("config/workflows/weekly-company-review.json")
+        if workflow_path.exists():
+            return [json.loads(workflow_path.read_text(encoding="utf-8"))]
+        return [{"workflow_key": "weekly_company_review", "status": "configured"}]
+
+    @app.post("/agent-workflows/weekly-company-review", status_code=201)
+    async def start_weekly_company_review(payload: WeeklyReviewRequest,
+                                          connection: sqlite3.Connection = DB):
+        provider = app.state.model_provider
+        if provider is None:
+            try:
+                provider = OpenAICompatibleProvider.from_environment()
+            except ProviderConfigurationError as exc:
+                raise HTTPException(status_code=503, detail=str(exc)) from exc
+        if payload.data_cutoff:
+            try:
+                date.fromisoformat(payload.data_cutoff)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail="data_cutoff debe usar YYYY-MM-DD.") from exc
+        return await run_weekly_company_review(connection, provider,
+                                                question=payload.question,
+                                                data_cutoff=payload.data_cutoff)
+
+    @app.get("/agent-runs")
+    def list_agent_runs(limit: int = Query(default=20, ge=1, le=100),
+                        connection: sqlite3.Connection = DB):
+        rows = connection.execute(
+            "SELECT id, workflow_key, status, question, data_cutoff, provider_name, model_name, started_at, completed_at FROM agent_runs ORDER BY started_at DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    @app.get("/agent-runs/{run_id}")
+    def get_agent_run(run_id: str, connection: sqlite3.Connection = DB):
+        run = connection.execute("SELECT * FROM agent_runs WHERE id = ?", (run_id,)).fetchone()
+        if not run:
+            raise HTTPException(status_code=404, detail="Ejecución de agentes no encontrada.")
+        result = dict(run)
+        result["result"] = json.loads(result["result_json"]) if result["result_json"] else None
+        result["tasks"] = [dict(row) for row in connection.execute(
+            "SELECT id, agent_id, status, input_json, output_text, error, started_at, finished_at FROM agent_task_runs WHERE run_id = ? ORDER BY agent_id",
+            (run_id,),
+        ).fetchall()]
+        for task in result["tasks"]:
+            task["input"] = json.loads(task.pop("input_json"))
+        return result
+
+    @app.post("/company-memory", status_code=201)
+    def create_company_memory(payload: MemoryCreate, connection: sqlite3.Connection = DB):
+        if payload.scope == "company" and payload.scope_id is not None:
+            raise HTTPException(status_code=422, detail="La memoria de empresa no debe incluir scope_id.")
+        if payload.scope == "project":
+            if not payload.scope_id:
+                raise HTTPException(status_code=422, detail="La memoria de proyecto requiere scope_id.")
+            if not connection.execute("SELECT 1 FROM projects WHERE id = ?", (payload.scope_id,)).fetchone():
+                raise HTTPException(status_code=404, detail="Proyecto no encontrado.")
+        if payload.expires_at:
+            try:
+                date.fromisoformat(payload.expires_at)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail="expires_at debe usar YYYY-MM-DD.") from exc
+        memory_id = _id()
+        with connection:
+            connection.execute(
+                """INSERT INTO company_memory
+                   (id, scope, scope_id, memory_key, content, source_reference, confidence, created_by, expires_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (memory_id, payload.scope, payload.scope_id, payload.memory_key, payload.content,
+                 payload.source_reference, payload.confidence, payload.created_by, payload.expires_at),
+            )
+            _audit(connection, payload.created_by, "memory.created", "company_memory", memory_id,
+                   {"scope": payload.scope, "status": "pending"})
+        return dict(connection.execute("SELECT * FROM company_memory WHERE id = ?", (memory_id,)).fetchone())
+
+    @app.get("/company-memory")
+    def list_company_memory(scope: str | None = None, scope_id: str | None = None,
+                            status: str = "approved",
+                            connection: sqlite3.Connection = DB):
+        if status not in ("approved", "pending", "rejected", "expired"):
+            raise HTTPException(status_code=422, detail="Estado de memoria inválido.")
+        clauses, params = ["status = ?"], [status]
+        if scope:
+            clauses.append("scope = ?")
+            params.append(scope)
+        if scope_id:
+            clauses.append("scope_id = ?")
+            params.append(scope_id)
+        rows = connection.execute(
+            "SELECT * FROM company_memory WHERE " + " AND ".join(clauses) + " ORDER BY created_at DESC",
+            params,
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    @app.post("/company-memory/{memory_id}/review")
+    def review_company_memory(memory_id: str, payload: HumanReview,
+                              connection: sqlite3.Connection = DB):
+        memory = connection.execute("SELECT * FROM company_memory WHERE id = ?", (memory_id,)).fetchone()
+        if not memory:
+            raise HTTPException(status_code=404, detail="Memoria no encontrada.")
+        if memory["status"] != "pending":
+            raise HTTPException(status_code=409, detail="La memoria ya fue revisada.")
+        with connection:
+            connection.execute("UPDATE company_memory SET status = ?, approved_by = ? WHERE id = ?",
+                                (payload.decision, payload.reviewer, memory_id))
+            _audit(connection, payload.reviewer, "memory.reviewed", "company_memory", memory_id,
+                   {"decision": payload.decision})
+        return dict(connection.execute("SELECT * FROM company_memory WHERE id = ?", (memory_id,)).fetchone())
+
+    @app.post("/decisions", status_code=201)
+    def create_decision(payload: DecisionCreate, connection: sqlite3.Connection = DB):
+        if payload.source_run_id and not connection.execute(
+            "SELECT 1 FROM agent_runs WHERE id = ?", (payload.source_run_id,)
+        ).fetchone():
+            raise HTTPException(status_code=404, detail="Ejecución de agentes no encontrada.")
+        decision_id = _id()
+        with connection:
+            connection.execute(
+                """INSERT INTO decisions
+                   (id, title, question, decision_text, rationale, owner, source_run_id, review_date)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (decision_id, payload.title, payload.question, payload.decision_text, payload.rationale,
+                 payload.owner, payload.source_run_id, payload.review_date),
+            )
+            _audit(connection, payload.owner, "decision.created", "decision", decision_id)
+        return dict(connection.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone())
+
+    @app.get("/decisions")
+    def list_decisions(status: str | None = None, connection: sqlite3.Connection = DB):
+        if status:
+            rows = connection.execute("SELECT * FROM decisions WHERE status = ? ORDER BY created_at DESC",
+                                      (status,)).fetchall()
+        else:
+            rows = connection.execute("SELECT * FROM decisions ORDER BY created_at DESC").fetchall()
+        return [dict(row) for row in rows]
+
+    @app.post("/decisions/{decision_id}/review")
+    def review_decision(decision_id: str, payload: DecisionReview,
+                        connection: sqlite3.Connection = DB):
+        decision = connection.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
+        if not decision:
+            raise HTTPException(status_code=404, detail="Decisión no encontrada.")
+        if decision["status"] != "proposed":
+            raise HTTPException(status_code=409, detail="La decisión ya fue revisada.")
+        with connection:
+            connection.execute(
+                """UPDATE decisions SET status = ?, decision_text = COALESCE(?, decision_text),
+                   rationale = COALESCE(?, rationale), reviewed_by = ?,
+                   reviewed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?""",
+                (payload.decision, payload.decision_text, payload.rationale, payload.reviewer, decision_id),
+            )
+            _audit(connection, payload.reviewer, "decision.reviewed", "decision", decision_id,
+                   {"decision": payload.decision})
+        return dict(connection.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone())
+
+    @app.post("/action-items", status_code=201)
+    def create_action_item(payload: ActionCreate, connection: sqlite3.Connection = DB):
+        if payload.decision_id and not connection.execute(
+            "SELECT 1 FROM decisions WHERE id = ?", (payload.decision_id,)
+        ).fetchone():
+            raise HTTPException(status_code=404, detail="Decisión no encontrada.")
+        if payload.source_run_id and not connection.execute(
+            "SELECT 1 FROM agent_runs WHERE id = ?", (payload.source_run_id,)
+        ).fetchone():
+            raise HTTPException(status_code=404, detail="Ejecución de agentes no encontrada.")
+        if payload.due_date:
+            try:
+                date.fromisoformat(payload.due_date)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail="due_date debe usar YYYY-MM-DD.") from exc
+        action_id = _id()
+        with connection:
+            connection.execute(
+                """INSERT INTO action_items
+                   (id, title, description, owner, due_date, decision_id, source_run_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (action_id, payload.title, payload.description, payload.owner, payload.due_date,
+                 payload.decision_id, payload.source_run_id),
+            )
+            _audit(connection, payload.owner, "action.created", "action_item", action_id,
+                   {"status": "proposed"})
+        return dict(connection.execute("SELECT * FROM action_items WHERE id = ?", (action_id,)).fetchone())
+
+    @app.get("/action-items")
+    def list_action_items(status: str | None = None, connection: sqlite3.Connection = DB):
+        if status:
+            rows = connection.execute("SELECT * FROM action_items WHERE status = ? ORDER BY due_date, created_at",
+                                      (status,)).fetchall()
+        else:
+            rows = connection.execute("SELECT * FROM action_items ORDER BY due_date, created_at").fetchall()
+        return [dict(row) for row in rows]
+
+    @app.post("/action-items/{action_id}/approve")
+    def approve_action_item(action_id: str, payload: DocumentReview,
+                            connection: sqlite3.Connection = DB):
+        action = connection.execute("SELECT * FROM action_items WHERE id = ?", (action_id,)).fetchone()
+        if not action:
+            raise HTTPException(status_code=404, detail="Acción no encontrada.")
+        if action["status"] != "proposed":
+            raise HTTPException(status_code=409, detail="La acción ya fue revisada.")
+        with connection:
+            connection.execute(
+                """UPDATE action_items SET status = 'approved', approved_by = ?,
+                   approved_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?""",
+                (payload.reviewer, action_id),
+            )
+            _audit(connection, payload.reviewer, "action.approved", "action_item", action_id)
+        return dict(connection.execute("SELECT * FROM action_items WHERE id = ?", (action_id,)).fetchone())
+
+    @app.post("/action-items/{action_id}/status")
+    def update_action_status(action_id: str, payload: ActionStatusUpdate,
+                             connection: sqlite3.Connection = DB):
+        action = connection.execute("SELECT * FROM action_items WHERE id = ?", (action_id,)).fetchone()
+        if not action:
+            raise HTTPException(status_code=404, detail="Acción no encontrada.")
+        allowed = {"approved": {"in_progress", "done", "cancelled"},
+                   "in_progress": {"done", "cancelled"}}
+        if payload.status not in allowed.get(action["status"], set()):
+            raise HTTPException(status_code=409, detail="Transición de estado no permitida.")
+        with connection:
+            connection.execute(
+                "UPDATE action_items SET status = ?, completed_at = CASE WHEN ? = 'done' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE completed_at END WHERE id = ?",
+                (payload.status, payload.status, action_id),
+            )
+            _audit(connection, payload.reviewer, "action.status_changed", "action_item", action_id,
+                   {"from": action["status"], "to": payload.status})
+        return dict(connection.execute("SELECT * FROM action_items WHERE id = ?", (action_id,)).fetchone())
+
 
 
     return app
