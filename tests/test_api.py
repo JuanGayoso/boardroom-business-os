@@ -106,3 +106,117 @@ def test_xml_parser_extracts_but_never_approves_and_rejects_unsafe_xml(tmp_path)
     unsafe = '<!DOCTYPE x [<!ENTITY secret SYSTEM "file:///etc/passwd">]><Invoice>&secret;</Invoice>'
     rejected = client.post("/documents/parse-xml", json={"xml_text": unsafe})
     assert rejected.status_code == 422
+
+
+def test_partial_collection_reduces_receivable_balance(tmp_path):
+    client = client_for(tmp_path)
+    party = client.post("/parties", json={"kind": "client", "name": "Cliente cobranzas"}).json()
+    item = client.post("/financial-items", json={
+        "direction": "receivable", "party_id": party["id"],
+        "description": "Honorarios por avance", "amount": "1000.00",
+        "currency": "PEN", "due_date": "2026-12-20"
+    })
+    assert item.status_code == 201
+    payment = client.post("/cash-transactions", json={
+        "direction": "receipt", "transaction_date": "2026-12-02",
+        "amount": "400.00", "currency": "PEN",
+        "allocations": [{"financial_item_id": item.json()["id"], "amount": "400.00"}]
+    })
+    assert payment.status_code == 201
+    assert payment.json()["unallocated_amount"] == "0.00"
+    updated = client.get("/financial-items?direction=receivable").json()[0]
+    assert updated["open_balance"] == "600.00"
+    assert updated["status"] == "partial"
+
+
+def test_payment_cannot_be_allocated_to_receivable_or_overpay(tmp_path):
+    client = client_for(tmp_path)
+    party = client.post("/parties", json={"kind": "supplier", "name": "Proveedor Demo"}).json()
+    item = client.post("/financial-items", json={
+        "direction": "payable", "party_id": party["id"],
+        "description": "Servicio externo", "amount": "500.00", "currency": "PEN"
+    }).json()
+    mismatch = client.post("/cash-transactions", json={
+        "direction": "receipt", "transaction_date": "2026-12-02",
+        "amount": "100.00", "currency": "PEN",
+        "allocations": [{"financial_item_id": item["id"], "amount": "100.00"}]
+    })
+    assert mismatch.status_code == 422
+    overpay = client.post("/cash-transactions", json={
+        "direction": "payment", "transaction_date": "2026-12-02",
+        "amount": "600.00", "currency": "PEN",
+        "allocations": [{"financial_item_id": item["id"], "amount": "600.00"}]
+    })
+    assert overpay.status_code == 409
+
+
+def test_project_time_and_cost_are_excluded_until_approved(tmp_path):
+    client = client_for(tmp_path)
+    party = client.post("/parties", json={"kind": "client", "name": "Cliente Proyecto"}).json()
+    opportunity = client.post("/opportunities", json={
+        "party_id": party["id"], "name": "Expediente técnico",
+        "fee_amount": "50000", "currency": "PEN", "probability": "0.8"
+    }).json()
+    converted = client.post(
+        f"/opportunities/{opportunity['id']}/convert",
+        json={"project_name": "Proyecto de prueba", "signed_amount": "50000"}
+    ).json()
+    project_id = converted["project_id"]
+
+    hours = client.post(f"/projects/{project_id}/time-entries", json={
+        "professional_name": "Arquitecto Demo", "work_date": "2026-12-01",
+        "hours": "10", "cost_rate": "80", "currency": "PEN"
+    }).json()
+    cost = client.post(f"/projects/{project_id}/costs", json={
+        "category": "Subconsultoría", "description": "Especialidad sanitaria",
+        "amount": "1200", "currency": "PEN"
+    }).json()
+    initial = client.get("/reports/project-profitability").json()[0]
+    assert initial["approved_direct_costs_by_currency"] == {}
+
+    client.post(f"/time-entries/{hours['id']}/approve", json={"reviewer": "PM"})
+    client.post(f"/project-costs/{cost['id']}/approve", json={"reviewer": "PM"})
+    final = client.get("/reports/project-profitability").json()[0]
+    assert final["approved_hours"] == "10"
+    assert final["approved_direct_costs_by_currency"]["PEN"] == "2000"
+    assert final["contract_fee_less_recorded_same_currency_costs"] == "48000"
+
+
+def test_fee_receipt_and_detraction_review_records(tmp_path):
+    client = client_for(tmp_path)
+    rh = client.post("/documents/manual", json={
+        "issuer_tax_id": "10444444444", "receiver_tax_id": "20111111111",
+        "document_type": "receipt_for_fees", "series": "E001", "number": "77",
+        "currency": "PEN", "total_amount": "2000.00"
+    }).json()
+    details = client.post(f"/documents/{rh['id']}/fee-receipt-details", json={
+        "gross_amount": "2000", "withholding_amount": "160",
+        "net_amount": "1840", "reviewer": "Contador"
+    })
+    assert details.status_code == 201
+
+    invoice = client.post("/documents/manual", json={
+        "issuer_tax_id": "20111111111", "receiver_tax_id": "20222222222",
+        "document_type": "invoice", "series": "F001", "number": "999",
+        "currency": "PEN", "total_amount": "10000"
+    }).json()
+    assessment = client.post(f"/documents/{invoice['id']}/service-tax-assessment", json={
+        "classification": "export_candidate",
+        "rationale": "Servicio contratado por cliente extranjero; requiere verificar los requisitos legales aplicables.",
+        "evidence_reference": "Contrato y entregables"
+    })
+    assert assessment.status_code == 201
+    assert assessment.json()["status"] == "needs_review"
+
+    detraction = client.post(f"/documents/{invoice['id']}/detraction", json={
+        "operation_code": "TO_BE_VERIFIED", "rate": "0.12",
+        "base_amount": "10000", "expected_amount": "1200"
+    })
+    assert detraction.status_code == 201
+    assert detraction.json()["status"] == "pending"
+    deposit = client.post(f"/detractions/{detraction.json()['id']}/deposit", json={
+        "deposited_amount": "1200", "deposit_date": "2026-12-02",
+        "constancia_number": "CONST-TEST", "reviewer": "Finanzas"
+    })
+    assert deposit.status_code == 200
+    assert deposit.json()["status"] == "deposited"
