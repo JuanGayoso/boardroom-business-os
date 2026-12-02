@@ -15,6 +15,7 @@ def review_package():
             {
                 "parameter_id": "PE-IGV-TOTAL-2026",
                 "proposed_value": 0.18,
+                "source": {"url": "https://example.invalid/igv-source"},
                 "accountant_review": {
                     "decision": "approved",
                     "reviewer": "Contadora de prueba",
@@ -28,6 +29,7 @@ def review_package():
             {
                 "parameter_id": "PE-SPOT-OTHER-BUSINESS-SERVICES-CIIU7421-2026",
                 "proposed_value": 0.12,
+                "source": {"url": "https://example.invalid/spot-source"},
                 "accountant_review": {
                     "decision": "approved_with_changes",
                     "reviewer": "Contadora de prueba",
