@@ -12,6 +12,7 @@
 ```bash
 git clone https://github.com/JuanGayoso/boardroom-business-os.git
 cd boardroom-business-os
+git checkout feat/local-mvp-foundation
 python -m venv .venv
 ```
 
@@ -43,13 +44,14 @@ bbos serve
 
 Open http://127.0.0.1:8000/docs for interactive API documentation. The default database is `data/boardroom.sqlite3`.
 
-## Configure the database path
+## Configure local storage
 
-Set `BBOS_DB_PATH` before starting the application.
+Set `BBOS_DB_PATH` before starting the application. The document vault defaults to a `document-vault` directory beside the database. Set `BBOS_DOCUMENT_VAULT` to override it.
 
 Windows PowerShell:
 ```powershell
 $env:BBOS_DB_PATH = ".\data\iconica.sqlite3"
+$env:BBOS_DOCUMENT_VAULT = ".\data\iconica-documents"
 bbos init-db
 bbos serve
 ```
@@ -57,14 +59,14 @@ bbos serve
 macOS/Linux:
 ```bash
 export BBOS_DB_PATH="./data/iconica.sqlite3"
+export BBOS_DOCUMENT_VAULT="./data/iconica-documents"
 bbos init-db
 bbos serve
 ```
 
-
 ## Configure the multi-agent model provider
 
-The API and CRM can run without a model key. To run the weekly executive review, configure an OpenAI-compatible Chat Completions provider.
+The CRM API can run without a model key. To run the executive workflow and specialist consultations, configure an OpenAI-compatible Chat Completions provider.
 
 Windows PowerShell:
 ```powershell
@@ -84,9 +86,21 @@ export BBOS_LLM_MODEL="YOUR_ENABLED_MODEL_ID"
 bbos serve
 ```
 
-Do not paste a key into source code, repository files, prompts, screenshots or issue comments. These environment variables are session-scoped examples; use a secure local secret manager for persistent deployment. The current workflow sends curated business summaries and approved company memory to the configured model provider. Review provider privacy/data-retention terms before using real company information.
+Never commit provider keys or put them in prompts, logs or screenshots. The workflow sends curated business summaries and approved company memory to the provider. Review the provider's privacy/data-retention terms before sending real company information.
 
-After starting the API, inspect `GET /agents` and launch `POST /agent-workflows/weekly-company-review` from the local OpenAPI explorer. Without provider settings, the route responds with HTTP 503 and explains which setting is missing. No sample/fake AI output is substituted.
+After starting the API, inspect `GET /agents` and launch `POST /agent-workflows/weekly-company-review` from the local OpenAPI explorer. Without provider settings, the route returns HTTP 503 with the missing setting.
+
+## Re-import reviewed tax baseline
+
+After the accountant returns the reviewed CSV or JSON, keep the canonical baseline JSON available and run:
+
+```bash
+bbos import-accountant-review ./peru-tax-baseline-2026-reviewed.csv \
+  --baseline ./config/peru-tax-baseline-2026-review.json \
+  --imported-by "Juan Gayoso"
+```
+
+The import stores feedback only; it does not activate tax values.
 
 ## Run tests
 
@@ -94,21 +108,20 @@ After starting the API, inspect `GET /agents` and launch `POST /agent-workflows/
 pytest -q
 ```
 
-## Security defaults and current limitations
+## Security defaults and limitations
 
 - The CLI refuses to bind to a non-loopback host.
-- The current backend has no authenticated multi-user access control. Keep it on a trusted workstation and do not expose it to a LAN or the public internet.
-- The current reviewer-name fields are workflow metadata, not verified digital signatures.
-- Do not commit production databases, uploaded invoices, PDFs, credentials or environment files.
-- Use OS-level permissions and full-disk encryption where appropriate.
-- Back up the database and document vault together. The full backup/restore workflow is still on the roadmap.
+- The API does not yet include authenticated multi-user access control. Keep it on a trusted workstation; do not expose it to a LAN or public internet.
+- Reviewer/approver names are workflow metadata, not verified identities or digital signatures.
+- Do not commit production databases, uploaded XML/PDF, credentials or environment files.
+- Protect the database and document vault with OS permissions and full-disk encryption where appropriate.
+- Back up the database and document vault together. Full automated backup/restore is not yet included.
 
 ## Upgrade procedure
 
-1. Make and verify a backup using the procedure appropriate to the installed version.
-2. Read release notes and migration notes.
-3. Stop the application.
-4. Install the release in a separate code directory.
-5. Test schema changes against a copy of the database first.
-6. Verify row counts, references and document checksums.
-7. Start the new version and retain the prior backup until acceptance.
+1. Stop the application and make a verified database plus document-vault backup.
+2. Read release and migration notes.
+3. Install the release in a separate code directory.
+4. Test schema changes against a copy of the database first.
+5. Verify row counts, relationships and document checksums.
+6. Start the new version and retain the prior backup until acceptance.
