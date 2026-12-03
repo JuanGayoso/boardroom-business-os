@@ -34,7 +34,8 @@ Suggested stack:
 - FastAPI local API and management endpoints.
 - Pydantic typed inputs/outputs.
 - SQLite for local single-workstation persistence.
-- Async model-provider adapter (OpenAI-compatible endpoint initially).
+- Primary no-key AI runtime: Claude Desktop/Project hosts the model using the user's signed-in Claude session; a local stdio MCP bridge exposes typed BBOS tools.
+- Optional legacy model-provider adapter (OpenAI-compatible endpoint) for the old in-process workflow routes.
 - pytest; later add linting, type checks and dependency/security scans.
 - A lightweight Spanish web cockpit, selected and implemented after core workflow tests.
 
@@ -43,7 +44,7 @@ Do not commit provider keys. Model provider, base URL, model, temperature and ti
 ## 3. Layers and ownership
 
 ### Agent Operating System
-Agent registry, executive charters, specialist definitions, skills, procedures, workflows, dependency graph, model provider, curated context, shared/project memory, decision/action registers, approvals, evaluations and audit.
+Agent registry, executive charters, specialist definitions, skills, procedures, workflow contracts, Claude Project instructions, MCP tool scopes, curated context, shared/project memory, decision/action registers, approvals, evaluations and audit.
 
 ### Business domain services
 Organization, CRM, proposals, contracts, project delivery, documents, billing, treasury, tax/accounting support and reporting. Business services own validation and authoritative writes.
@@ -83,3 +84,12 @@ Upload/manual capture → file validation/hash → import queue → parser (SUNA
 ## 8. Security and operations
 
 The current prototype binds to localhost and has no authenticated user system. Do not expose it to a LAN/public internet. Before production: authentication, role-based data access, separate agent tool scopes, protected approvals, encrypted backup, tested restore, migration controls, audit retention and incident procedures.
+
+
+## 9. Claude Desktop / Project integration
+
+In the recommended configuration, Claude Desktop is the model host and uses the user's signed-in Claude account. BBOS does not call the Claude API and does not consume a copied browser token or session cookie. The local MCP process translates Claude tool calls into requests against the loopback FastAPI service; SQLite and the document vault remain the system of record.
+
+The Claude Project stores organization-wide instructions and executive role charters. It consults live business records through MCP tools. The classic Project itself is not a backend model runtime: analysis outputs are in Claude conversations unless the user explicitly records decisions/actions through the MCP tools.
+
+The legacy Python agent workflow still uses the configurable API provider. It is not the no-key execution path and should not be described as a Claude Desktop session integration.
