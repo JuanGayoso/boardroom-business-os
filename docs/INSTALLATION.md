@@ -64,9 +64,23 @@ bbos init-db
 bbos serve
 ```
 
-## Configure the multi-agent model provider
+## Recommended AI runtime: Claude Project (no model API key)
 
-The CRM API can run without a model key. To run the executive workflow and specialist consultations, configure an OpenAI-compatible Chat Completions provider.
+For the intended Claude Desktop workflow, install the MCP extra:
+
+```bash
+pip install -e ".[claude]"
+```
+
+Start the local data/API service with `bbos serve`. Then configure the MCP server in Claude Desktop and create/open the **BoardRoom Business OS** Project. Follow the full [Claude Desktop guide](CLAUDE_DESKTOP.md) and copy `claude-project/PROJECT_INSTRUCTIONS.md` into the Project instructions.
+
+Claude Desktop uses the user's signed-in Claude session. BBOS does not read Claude cookies, session tokens or credentials, and it does not call the Anthropic or OpenAI model APIs in this mode. The MCP process only exposes the local BBOS API as tools.
+
+The browser cockpit is the ERP/data console; use Claude Project for executive analysis and specialist consultations. The browser's former in-process AI controls have been removed from the recommended path.
+
+## Optional legacy runtime: configure an LLM API provider
+
+The legacy in-process workflow endpoints can run with an OpenAI-compatible Chat Completions provider. This is optional and is not used by the Claude Project + MCP workflow.
 
 Windows PowerShell:
 ```powershell
