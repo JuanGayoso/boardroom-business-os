@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from mcp.server.fastmcp import FastMCP
@@ -33,9 +34,10 @@ def _api_request(
 ) -> Any:
     """Call the local BBOS API without forwarding credentials to an LLM provider."""
     base_url = os.getenv("BBOS_API_URL", "http://127.0.0.1:8000").rstrip("/")
-    if not base_url.startswith(("http://127.0.0.1", "http://localhost", "http://[::1]")):
+    parsed_url = urlsplit(base_url)
+    if parsed_url.scheme != "http" or parsed_url.hostname not in {"127.0.0.1", "localhost", "::1"}:
         raise RuntimeError(
-            "BBOS_API_URL debe apuntar a localhost; el MCP local no admite un API remoto sin autenticación."
+            "BBOS_API_URL debe usar HTTP y un host loopback (localhost, 127.0.0.1 o ::1)."
         )
     timeout = float(os.getenv("BBOS_MCP_TIMEOUT_SECONDS", "20"))
     try:
