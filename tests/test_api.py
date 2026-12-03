@@ -369,7 +369,9 @@ def test_local_dashboard_is_served_without_external_assets(tmp_path):
     response = client.get("/")
     assert response.status_code == 200
     assert "BoardRoom Business OS" in response.text
-    assert "Ejecutar revisión semanal" in response.text
+    assert "Claude Project" in response.text
+    assert "BBOS_LLM_API_KEY" in response.text
+    assert 'id="run-review"' not in response.text
     assert 'fetch(path' in response.text
 
 
