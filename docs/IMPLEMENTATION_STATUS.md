@@ -3,7 +3,10 @@
 ## A. Multi-agent operating system implemented
 
 - Versioned agent registry for seven executive agents and a specialist catalogue.
-- Configurable OpenAI-compatible model provider from environment variables.
+- Optional legacy OpenAI-compatible model provider from environment variables; it is not required for Claude Project mode.
+- Local MCP stdio bridge for Claude Desktop, exposing scoped business-data tools and safe draft creation without reading Claude session tokens.
+- Claude Project instruction pack with the seven executive roles and workflow protocol.
+- Cockpit leadership panel now points to Claude Project; browser actions no longer attempt AI calls that require a model API key.
 - Weekly company review: CFO, CMO, PMO, COO, CLO and CTO analyze role-scoped company snapshots in parallel; CEO synthesis follows only when all required reviews succeed.
 - Persisted agent runs and task-level outputs/errors.
 - On-demand consultation for registered specialists with declared data scopes and read-only access.
@@ -72,3 +75,14 @@ This is an initial internal cockpit, not a finished UX or secure multi-user syst
 ## F. Production readiness
 
 **Not production-ready for statutory accounting, tax calculation, SUNAT filing, autonomous decisions or payment execution.** API has no authentication and must stay bound to localhost. Accountant-reviewed baseline feedback is stored but not yet activated. Do not expose real company data to an external model provider until its data controls and privacy terms have been assessed.
+
+
+## G. Claude Desktop / Project integration (no model API key)
+
+- `mcp_server.py` exposes BoardRoom data and safe draft tools through a local MCP stdio server. It calls only the loopback BBOS API.
+- Claude Desktop is the model host and uses the user's signed-in Claude session. No Anthropic/OpenAI API key is needed for this route; no Claude session token/cookie is extracted or reused by BBOS.
+- `claude-project/PROJECT_INSTRUCTIONS.md` defines the seven roles, review protocol, data rules and decision boundaries.
+- `docs/CLAUDE_DESKTOP.md` documents local setup and Project configuration.
+- The MCP server exposes read tools plus creation of proposed decision/action records. It does not approve records, post journals, execute payments or activate tax rules.
+- The classic Claude Project is not itself a persistent independent-agent backend. Analyses stay in Claude conversations unless written back as explicit decision/action drafts. Do not claim seven separate parallel model executions unless the Claude host actually provides native subagent execution in that chat.
+- The earlier `/agent-workflows/weekly-company-review` and `/agents/{id}/consult` routes remain tied to the legacy provider. The recommended Claude Project route does not use them.
