@@ -6,7 +6,7 @@ BoardRoom Business OS (BBOS) is a virtual leadership team with executive and spe
 
 **It is not an ERP with chatbots attached. The multi-agent organization is the product.** CRM, project, finance, document and accounting modules are its evidence and operational tool layer.
 
-> **Current release:** 0.1.0 foundation prototype. A first multi-agent executive workflow and a substantial local business-data backend are implemented. There is no graphical cockpit or secure multi-user production deployment yet. See [Implementation status](docs/IMPLEMENTATION_STATUS.md).
+> **Current release:** 0.1.0 foundation prototype. Includes a local management cockpit, SQLite business-data backend, and a Claude Desktop integration through a local MCP server. Claude uses the user's signed-in session; BBOS does not need an LLM API key for Project-based analysis. It is not a secure multi-user production deployment. See [Implementation status](docs/IMPLEMENTATION_STATUS.md).
 
 ## What BBOS is meant to do
 
@@ -56,7 +56,7 @@ Specialists are invoked on demand and report to the relevant executive.
 **Agent Operating System**
 - Registry for seven executive agents and specialist roles.
 - Configurable OpenAI-compatible LLM provider.
-- Weekly company review: six executive agents analyze a common data snapshot in parallel; CEO synthesizes after all required reviews complete.
+- Executive roles and weekly review workflow are defined in BBOS. For the no-API-key mode, Claude Project performs the reasoning through the local MCP bridge; the older in-process workflow provider remains a separate optional/legacy path.
 - Persisted workflow runs, task outputs and failure states.
 - Scoped on-demand specialist consultation.
 - Approved company memory, decision register and action register.
@@ -77,6 +77,12 @@ Specialists are invoked on demand and report to the relevant executive.
 - Sourced 2026 tax baseline in CSV/JSON; accountant feedback can be re-imported without activating rules.
 - Dated FX-rate records with review state.
 - Configurable account chart, balanced PEN journal, review → approval → posting, ledger, trial balance and reversal.
+
+## Claude Desktop and Claude Project
+
+The recommended no-API-key experience is to run the local BBOS API and connect its MCP server to Claude Desktop. Claude Desktop uses the user's signed-in Claude account as the model host; the MCP server only exposes local business tools and does not access Claude session tokens. Create a Claude Project named **BoardRoom Business OS**, load `claude-project/PROJECT_INSTRUCTIONS.md` and the governance documents, then enable the local `BoardRoom Business OS` connector. See [Claude Desktop setup](docs/CLAUDE_DESKTOP.md).
+
+The browser cockpit is for CRM/ERP data operations. Executive reasoning and specialist consultations for this mode take place in the Claude Project, not in the cockpit. The legacy `/agent-workflows/weekly-company-review` and `/agents/{id}/consult` API endpoints still use the configurable provider and are not used by Claude Project MCP mode.
 
 ## Not production-ready
 
@@ -118,12 +124,14 @@ bbos serve
 
 Open http://127.0.0.1:8000/ for the Spanish management cockpit or http://127.0.0.1:8000/docs for the technical API explorer. Run tests using `pytest -q`.
 
-To run executive reviews, set `BBOS_LLM_API_KEY` (or `OPENAI_API_KEY`) and `BBOS_LLM_MODEL` before `bbos serve`. See [Installation](docs/INSTALLATION.md).
+For the Claude Project workflow, follow [Claude Desktop setup](docs/CLAUDE_DESKTOP.md); no `BBOS_LLM_API_KEY` or `OPENAI_API_KEY` is required. The older in-process workflow provider can still be enabled separately using `BBOS_LLM_API_KEY` and `BBOS_LLM_MODEL`.
 
 ## Key documents
 
 - [Product scope](docs/PRODUCT_SCOPE.md)
 - [Agent operating model](docs/AGENT_OPERATING_MODEL.md)
+- [Claude Desktop / Claude Project setup (no model API key)](docs/CLAUDE_DESKTOP.md)
+- [Claude Project instructions](claude-project/PROJECT_INSTRUCTIONS.md)
 - [Agent workflows](docs/AGENT_WORKFLOWS.md)
 - [Agent governance](docs/AGENT_GOVERNANCE.md)
 - [Architecture](docs/ARCHITECTURE.md)
