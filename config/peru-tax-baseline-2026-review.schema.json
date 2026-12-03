@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BBOS Peru 2026 accountant-review package",
+  "type": "object",
+  "required": [
+    "package_id",
+    "schema_version",
+    "jurisdiction",
+    "tax_year",
+    "rules",
+    "package_review"
+  ],
+  "properties": {
+    "package_id": {
+      "type": "string"
+    },
+    "schema_version": {
+      "type": "string"
+    },
+    "jurisdiction": {
+      "const": "PE"
+    },
+    "tax_year": {
+      "type": "integer"
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "parameter_id",
+          "category",
+          "rule_type",
+          "description",
+          "proposed_value",
+          "source",
+          "status",
+          "accountant_review"
+        ],
+        "properties": {
+          "parameter_id": {
+            "type": "string"
+          },
+          "proposed_value": {},
+          "effective_from": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effective_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "object",
+            "required": [
+              "publisher",
+              "title",
+              "url",
+              "checked_on"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "const": "proposed_for_accountant_review"
+          },
+          "accountant_review": {
+            "type": "object",
+            "required": [
+              "decision",
+              "comments",
+              "reviewer",
+              "review_date"
+            ],
+            "properties": {
+              "decision": {
+                "enum": [
+                  "pending",
+                  "approved",
+                  "approved_with_changes",
+                  "rejected",
+                  "needs_more_information"
+                ]
+              },
+              "corrected_value": {},
+              "corrected_applicability": {
+                "type": "string"
+              },
+              "comments": {
+                "type": "string"
+              },
+              "reviewer": {
+                "type": "string"
+              },
+              "review_date": {
+                "type": "string"
+              },
+              "replacement_source_url": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "package_review": {
+      "type": "object"
+    }
+  }
+}
